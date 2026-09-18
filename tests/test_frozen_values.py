@@ -501,11 +501,17 @@ def test_the_understated_standard_error_is_recorded_not_fixed():
         assert not hasattr(config, forbidden), f"{forbidden} was added after the fact"
 
 
-def test_the_second_list_is_an_open_decision_without_values():
-    assert "Whether there is a second list" in README
-    assert "more contaminated\nthan the first" in README
+def test_a_second_list_on_this_sample_is_closed_not_open():
+    """The question was answered: no. A closed question must not read as open."""
+    assert "The question of a second strategy list on THIS sample is closed" in README
     assert not hasattr(config, "SECOND_LIST")
     assert len(config.DECLARED_STRATEGIES) == 3
+
+
+def test_extension_is_not_described_as_a_next_step():
+    """Calling it a next step would say the repository is unfinished."""
+    assert "**Not a next step and not a phase 7.**" in README
+    assert "its own attempt counter starting at zero" in README
 
 
 # --------------------------------------------------------------------------
@@ -518,7 +524,8 @@ def test_unused_budget_is_not_a_smaller_budget():
     assert config.N_DECLARED_TESTS == 30
     assert config.ALPHA_PER_TEST == config.ALPHA / 30
     assert "unused, not withdrawn" in README
-    assert "Spending less of a declared budget can only make a test\nstricter." in README
+    flat = " ".join(README.split())
+    assert "Spending less of a declared budget can only make a test stricter." in flat
 
 
 def test_nothing_was_quietly_dropped_from_the_plan():
@@ -548,3 +555,44 @@ def test_the_reproduction_recipe_names_every_script_that_exists():
     )
     for name in scripts:
         assert name in README, f"scripts/{name} is not in the reproduction recipe"
+
+
+def test_the_family_wise_error_rate_is_quoted_with_its_arithmetic():
+    used = int(extract(r"\*\*Used: (\d+) of 30\."))
+    quoted = re.search(
+        r"\*\*(\d) x ([\d.]+) = ([\d.]+), ten times stricter", README
+    )
+    assert quoted, "the family-wise error rate is no longer stated"
+    assert int(quoted.group(1)) == used
+    assert float(quoted.group(2)) == round(config.ALPHA_PER_TEST, 5)
+    # The quoted factor is the rounded alpha; the product quoted is the exact
+    # one, which is what the claim actually rests on.
+    assert float(quoted.group(3)) == pytest.approx(
+        used * config.ALPHA_PER_TEST, abs=1e-5
+    )
+    assert float(quoted.group(3)) < config.ALPHA
+
+
+def test_the_direction_rule_is_named_once_and_generally():
+    """Three separate occurrences of one structure, named as one rule."""
+    flat = " ".join(README.replace("> ", "").split())
+    assert (
+        "An artefact of discretisation, or of a resource left unused, always "
+        "works towards NOT declaring a success, never the other way." in flat
+    )
+
+
+def test_the_absence_pattern_is_stated_as_a_pattern():
+    assert "a test asserting its own absence" in README
+    flat = " ".join(README.split())
+    assert "the least likely thing to be updated when somebody builds it" in flat
+
+
+def test_the_procedural_finding_is_recorded():
+    """A findings section with only other people's mistakes would prove nothing."""
+    assert "### Execution before confirmation, self-reported" in README
+    flat = " ".join(README.split())
+    assert (
+        "A control that only binds when the actor already agrees with it is "
+        "not a control." in flat
+    )
