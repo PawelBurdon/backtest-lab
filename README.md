@@ -568,13 +568,27 @@ is a new declaration in this file, not a tweak.
 
 ### Walk-forward is NOT frozen
 
-Fold length, anchored versus rolling, and the number of folds belong to phase 3
-and are deliberately absent from `config.py`. A default value in a config is a
-decision nobody remembers making. The fold-boundary rule in `segments.py`
-exists; its parameters do not. Where a test needs a fold size it names it as a
+The walk-forward specification belongs to phase 3 and is deliberately absent
+from `config.py`. A default value in a config is a decision nobody remembers
+making. The fold-boundary rule in `segments.py` exists; its parameters do not.
+
+These are the decisions still open. They are listed by name and without values,
+so that none of them can be settled by omission:
+
+- anchored or rolling windows;
+- how long the in-sample window is;
+- how long the out-of-sample window is;
+- how many folds;
+- purge and embargo between in-sample and out-of-sample, which is the one most
+  easily forgotten: a feature computed over a window that reaches back across
+  the boundary leaks in-sample information into the out-of-sample returns, and
+  the causality check will not catch it, because each feature is causal in
+  time. It is the fold boundary that is not.
+
+Nothing here is a recommendation. Where a test needs a window it names it as a
 test value, and
 `tests/test_frozen_values.py::test_walk_forward_parameters_are_not_frozen_yet`
-fails if any of them appears in this README or in the config.
+fails if any of these acquires a value in this README or in the config.
 
 ---
 
