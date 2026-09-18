@@ -86,6 +86,36 @@ PURGE_RULE = "the strategy's maximum feature lookback"
 EMBARGO_RULE = "the strategy's label horizon; 0 for signal strategies without labels"
 GAP_SIDE = "training"             # both are taken from the training side, never from OOS
 
+# --- baseline 2: random entries (frozen 2026-09-18) ----------------------
+
+# Declared in phase 0 and kept. See the README for why the discreteness of a
+# 1000 draw p-value was NOT used as grounds for raising it.
+RANDOM_ENTRY_DRAWS = 1000
+RANDOM_ENTRY_TIMING = (
+    "entry moments uniform over usable bars; no matching of hour of day or "
+    "day of week, because matching would be another parameter"
+)
+RANDOM_ENTRY_HOLDING = (
+    "holding times resampled with replacement from the strategy's empirical "
+    "holding time distribution"
+)
+RANDOM_ENTRY_TRADE_COUNT = "identical to the strategy"
+RANDOM_ENTRY_COLLISION_RULE = (
+    "a candidate entry whose holding period would overlap an open position, "
+    "run past the end of the series, or cover an unusable bar is marked tried "
+    "for that trade and another is drawn; the tried set only grows, so each "
+    "trade terminates, and it is discarded between trades"
+)
+EMPIRICAL_P_RULE = "(k + 1) / (n + 1), k = draws whose Sharpe ratio is at least the strategy's"
+
+# A strategy's verdict is the CONJUNCTION of two tests, each at alpha = 0.05/N.
+# N counts strategies, not tests, so a strategy still spends one of the 30.
+VERDICT_IS_CONJUNCTION = True
+VERDICT_COMPONENTS = (
+    "one-sided dSR against buy-and-hold, Ledoit-Wolf HAC",
+    "empirical p against the random-entry null distribution",
+)
+
 # --- estimator (frozen in phase 0) ---------------------------------------
 
 SR_ANNUALISATION_DAYS = 365
@@ -168,4 +198,12 @@ def frozen_rules() -> dict:
         "purge_rule": PURGE_RULE,
         "embargo_rule": EMBARGO_RULE,
         "gap_side": GAP_SIDE,
+        "random_entry_draws": RANDOM_ENTRY_DRAWS,
+        "random_entry_timing": RANDOM_ENTRY_TIMING,
+        "random_entry_holding": RANDOM_ENTRY_HOLDING,
+        "random_entry_trade_count": RANDOM_ENTRY_TRADE_COUNT,
+        "random_entry_collision_rule": RANDOM_ENTRY_COLLISION_RULE,
+        "empirical_p_rule": EMPIRICAL_P_RULE,
+        "verdict_is_conjunction": VERDICT_IS_CONJUNCTION,
+        "verdict_components": list(VERDICT_COMPONENTS),
     }

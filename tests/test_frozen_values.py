@@ -315,3 +315,51 @@ def test_the_verdict_result_labels_itself():
     reported = delta_sharpe_verdict(r + 1e-5, r).as_dict()
     assert reported["is_ex_ante_sketch"] is False
     assert reported["estimator"] == "Ledoit-Wolf HAC on the realised difference series"
+
+
+# --------------------------------------------------------------------------
+# Baseline 2 and the conjunction verdict
+# --------------------------------------------------------------------------
+
+
+def test_the_two_machineries_do_not_import_each_other():
+    """Two tests, two estimators, no shared plumbing beyond the Sharpe ratio.
+
+    Against buy-and-hold the verdict is parametric: dSR with a Ledoit-Wolf HAC
+    variance. Against random entries it is empirical: the full null
+    distribution is available, so the p-value is read off it and no variance
+    estimator is needed at all. Mixing them would be a silent change of test.
+    """
+    from backtest_lab.eval import random_entries, verdict as verdict_module
+
+    verdict_source = Path(inspect.getfile(verdict_module)).read_text(encoding="utf-8")
+    random_source = Path(inspect.getfile(random_entries)).read_text(encoding="utf-8")
+
+    assert "random_entries" not in vars(verdict_module)
+    assert "random_entry" not in verdict_source.replace("random-entry", "")
+    assert "verdict" not in vars(random_entries)
+    assert "delta_sharpe_verdict" not in random_source
+    assert "newey_west" not in random_source
+
+
+def test_random_entry_specification_is_frozen():
+    assert config.RANDOM_ENTRY_DRAWS == 1000
+    assert int(extract(r"\*\*(\d+) draws\*\*, as declared in phase 0")) == \
+        config.RANDOM_ENTRY_DRAWS
+    assert "uniform over usable bars" in config.RANDOM_ENTRY_TIMING
+    assert "no matching of hour of day" in config.RANDOM_ENTRY_TIMING
+    assert "resampled with replacement" in config.RANDOM_ENTRY_HOLDING
+    assert config.RANDOM_ENTRY_TRADE_COUNT == "identical to the strategy"
+    assert "terminates" in config.RANDOM_ENTRY_COLLISION_RULE
+
+
+def test_the_empirical_p_rule_is_stated_as_a_rule():
+    assert config.EMPIRICAL_P_RULE.startswith("(k + 1) / (n + 1)")
+    assert "(k + 1) / (n + 1)" in README
+
+
+def test_the_verdict_is_a_conjunction_of_two_tests():
+    assert config.VERDICT_IS_CONJUNCTION is True
+    assert len(config.VERDICT_COMPONENTS) == 2
+    assert "N = 30 counts strategies" in README
+    assert "is NOT a success" in README

@@ -777,6 +777,112 @@ stays at 0 of 30.
 
 ---
 
+## Baseline 2 - random entries
+
+(frozen 2026-09-18, before any strategy exists)
+
+The question is narrower and harder than "did it beat the market": did the
+ENTRIES carry information. Everything else is held equal by construction - the
+same number of trades, the same distribution of holding times, the same costs,
+the same execution contract - so the only difference between the strategy and a
+draw is whether the moments of entry were chosen or rolled.
+
+Matching the trade COUNT alone is not enough, and that is the usual mistake. A
+strategy holding for three days at a time and a null holding for three hours at
+a time trade equally often and have nothing else in common.
+
+### A strategy spends ONE of the 30, not two
+
+**N = 30 counts strategies.** A strategy's verdict is the CONJUNCTION of two
+tests, both at alpha = 0.05/30:
+
+| | against | estimator |
+|---|---|---|
+| test 1 | buy-and-hold | dSR, Ledoit-Wolf HAC, one-sided parametric |
+| test 2 | the random-entry null | empirical p from the null distribution, `p = (k + 1) / (n + 1)` |
+
+A conjunction does not inflate the type I error. The probability of passing
+both under H0 is no greater than the smaller of the two individual
+probabilities, so no further correction is needed: the pair is strictly
+harder than either test alone.
+
+**A strategy that beats buy-and-hold but does not beat random entries of the
+same exposure is NOT a success.** This is the most common real outcome and it
+is worth stating before anybody has to live with it: beating the market by
+being in it is not evidence that the entries were informative.
+
+### Two machineries, labelled
+
+The same separation as between the power sketch and the verdict, for the same
+reason. There is no HAC and no dSR in the random-entry branch, because none is
+needed: the full null distribution is available, so the p-value is read off it
+directly. The Sharpe POINT estimate comes from the shared estimator; its
+standard error is discarded there, because the distribution already carries
+the uncertainty. `test_frozen_values.py` fails if either module imports the
+other.
+
+### The number of draws stays at 1000
+
+**1000 draws**, as declared in phase 0. The discreteness of that grid is real
+and was considered: with `p = (k + 1) / (n + 1)` and alpha = 0.00167, a
+strategy passes only with **k = 0** - it must beat all 1000 draws - because
+`2/1001 = 0.002` already exceeds alpha. At 10,000 draws the same alpha would
+admit `k <= 15`, that is the top 0.15%.
+
+It was not raised, and the reasoning is the point rather than the conclusion:
+
+1. **The precedent costs more than the resolution.** Amendment 4 admitted one
+   permissive change and fenced it: arithmetic corrections in derived
+   quantities, independently verifiable. The number of draws is neither
+   arithmetic nor derived - it is a declared parameter of the procedure, and
+   raising it would relax the bar. Granting an exception one decision after
+   building the fence would make the fence decorative, and the fence is worth
+   more than the resolution.
+2. **Discreteness makes the test stricter, never looser.** A conservative test
+   cannot manufacture a false success. What it costs is power, and this project
+   has already pre-registered that it expects to fail on power. Spending a
+   little more of what is already the binding constraint changes nothing about
+   what gets concluded.
+3. **The counter-argument is accepted, not dismissed.** Brittleness is not
+   conservatism: a single unlucky draw flipping the verdict is arbitrary. It is
+   arbitrary in the direction of not declaring success, which is the safe
+   direction here, and the base seed is in the manifest so the verdict is at
+   least reproducible. That is a trade, and it is recorded as one.
+
+No supplementary finer p-value is reported either. A number computed at 10,000
+draws that would have passed, printed next to a verdict that failed, is exactly
+the artefact that erodes a negative result - the same failure mode the contract
+already blocked for the Deflated Sharpe Ratio.
+
+### The randomisation, frozen
+
+| | |
+|---|---|
+| entry moments | uniform over usable bars; **no** matching of hour of day or day of week, because matching would be another parameter |
+| holding times | resampled with replacement from the strategy's empirical holding times |
+| number of trades | identical to the strategy |
+| collisions | a candidate whose holding period would overlap an open position, run past the end, or cover an unusable bar is marked tried **for that trade** and another is drawn; the tried set only grows, so each trade terminates, and it is discarded between trades so a bar rejected for a long hold is still available for a short one |
+| unplaceable trades | skipped, and the count reported; a profile demanding more time in the market than the series has is information, not an error |
+| execution | identical contract: `open[i+1]`, embargo, one-bar intents, 13 bps per side, long/flat, full notional |
+| seeds | spawned from one `SeedSequence`; the whole distribution is reproducible from the base seed and does not depend on execution order |
+
+### What phase 4 could not produce, by construction
+
+This baseline is parameterised by a strategy's trading profile, and no strategy
+exists. So phase 4 produced **no numbers at all** - only the mechanism and its
+tests, checked against a fixture that decides from the bar index and never
+reads a price. That fixture is not a strategy, does not count against the 30,
+and is not in the attempt log.
+
+The distribution plot with buy-and-hold marked on it is deferred for the same
+reason: drawn against a fixture's profile it would be a picture of the fixture.
+
+Implementation: [`backtest_lab/eval/random_entries.py`](backtest_lab/eval/random_entries.py),
+tests in [`tests/test_random_entries.py`](tests/test_random_entries.py).
+
+
+---
+
 ## Findings
 
 Defects the rigour machinery caught, kept because a repository that only
@@ -811,6 +917,31 @@ plus a genuine small difference still produces a finite, correct z.
 
 **What it cost to find:** one test, written because a reviewer asked for an
 invariance that looked too obvious to be worth checking.
+
+
+### A frozen number that would have silently stopped being true
+
+**Found:** 2026-09-18, while writing the walk-forward fold generator.
+
+**What happens.** The one hole in the dataset, 2023-03-24, falls inside the
+first training window, which runs 2022-09-01 to 2023-08-31. So it never reaches
+an evaluated block, and T is 1092 rather than 1091. That is correct today and
+it is correct only because the in-sample window happens to be 365 days long.
+
+Change the in-sample window to anything shorter than about 205 days and the
+halt moves into an evaluated block. T drops by one, the HAC lag may follow, and
+the README keeps stating the old numbers. Nobody edits a wrong digit; a right
+digit stops being right.
+
+**The fix is a test, not a note.**
+`test_walkforward.py::test_the_excluded_day_falls_inside_the_first_training_window`
+asserts the halt is inside fold 1's training range and inside no test block.
+A note would have been read once. The test is read on every run.
+
+**The general shape.** A frozen constant can be invalidated by a change to a
+different frozen constant, without either of them being edited wrongly. Where
+one number is true only because of another, the relationship is what needs the
+test, not the number.
 
 
 ---
@@ -930,5 +1061,8 @@ had happened in the world; what did happen is the reader's to match.
 - Walk-forward — frozen 2026-09-18: two declared paths, anchored, 365-day
   in-sample, 91-day blocks, 12 folds, T = 1092, purge and embargo taken from
   the training side. Nothing about it is left open.
-- Findings — one so far, and it would have produced a false success.
+- Baseline 2 (random entries) — mechanism and tests built 2026-09-18. No
+  numbers: it is parameterised by a strategy's trade profile and no strategy
+  exists.
+- Findings — two so far, one of which would have produced a false success.
 - Attempt counter: 0 of 30. No strategy exists.

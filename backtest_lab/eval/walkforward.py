@@ -22,8 +22,15 @@ source. Taking them out of the out-of-sample block would hide the symptom and
 cost T as well. So T does not fall because of purging.
 
 Purge and embargo shave the same edge - the end of the training window - so
-the binding constraint is the larger of the two, not their sum. A training
-window that ends `max(purge, embargo)` days before the block satisfies both.
+the binding constraint is the larger of the two, not their sum. Write t for the
+last training bar and s for the first bar of the out-of-sample block:
+
+    embargo requires   t + horizon  < s      i.e.  t < s - horizon
+    purge   requires   t            < s - lookback
+
+Both are of the form `t < s - something`, so satisfying the larger satisfies
+the smaller. Summing them would remove real training data without closing any
+additional overlap.
 """
 
 from __future__ import annotations
