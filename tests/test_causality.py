@@ -129,3 +129,44 @@ def test_violation_message_points_at_the_column_and_row():
 def test_frame_too_short_is_an_error_not_a_pass():
     with pytest.raises(ValueError):
         assert_causal(causal_sma, DF.iloc[:2], min_k=2)
+
+
+# --- the new columns are covered by the same generic check ---------------
+
+
+def causal_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
+    """Features over the whole bar. All of it is known at that bar's close."""
+    return pd.DataFrame(
+        {
+            "range": (df["high"] - df["low"]) / df["close"],
+            "close_position": (df["close"] - df["low"]) / (df["high"] - df["low"]),
+            "volume_z": (
+                df["volume"] - df["volume"].rolling(48).mean()
+            ) / df["volume"].rolling(48).std(),
+            "gap": df["open"] / df["close"].shift(1) - 1.0,
+        },
+        index=df.index,
+    )
+
+
+def peeks_at_tomorrows_high(df: pd.DataFrame) -> pd.DataFrame:
+    return pd.DataFrame({"next_high": df["high"].shift(-1)}, index=df.index)
+
+
+def normalises_volume_over_the_full_sample(df: pd.DataFrame) -> pd.DataFrame:
+    v = df["volume"]
+    return pd.DataFrame({"v": (v - v.mean()) / v.std()}, index=df.index)
+
+
+def test_whole_bar_features_pass():
+    assert_causal(causal_ohlcv, DF, n_ks=15, min_k=60)
+
+
+@pytest.mark.parametrize(
+    "precompute",
+    [peeks_at_tomorrows_high, normalises_volume_over_the_full_sample],
+    ids=["next_high", "full_sample_volume_normalisation"],
+)
+def test_forward_looking_features_on_the_new_columns_are_caught(precompute):
+    with pytest.raises(CausalityViolation):
+        assert_causal(precompute, DF, n_ks=15, min_k=60)

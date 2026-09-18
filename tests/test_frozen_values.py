@@ -215,3 +215,53 @@ def test_walk_forward_parameters_are_not_frozen_yet():
         r"(?i)\b(fold|train|test)\s+(length|size|window|count)\s*[:=]\s*\d", README
     )
     assert quoted is None, f"the README froze a walk-forward parameter: {quoted}"
+
+
+# --------------------------------------------------------------------------
+# The pre-registration must stay consistent with the code that derived it
+# --------------------------------------------------------------------------
+
+
+def test_preregistration_table_is_derived_not_typed():
+    """Every row of the power table is recomputed from the quoted baseline.
+
+    The pre-registration is the strongest claim in this repository, so its
+    numbers are not allowed to be prose. If the derivation changes, or if
+    somebody edits a digit, this fails.
+    """
+    from backtest_lab.eval.metrics import detectable_delta_sharpe
+
+    quoted = re.search(
+        r"annualised Sharpe ratio of (\d+\.\d+) with a standard error of\s+"
+        r"(\d+\.\d+) over (\d+) daily observations",
+        README,
+    )
+    assert quoted, "the pre-registration no longer states the baseline numbers"
+    sharpe_baseline = float(quoted.group(1))
+    t_observations = int(quoted.group(3))
+    z = config.critical_z_one_sided()
+
+    rows = re.findall(
+        r"^\| (0\.\d) \| (\d+\.\d{4}) \| (\d+\.\d{2}) \| (\d+\.\d{2}) \|$",
+        README,
+        flags=re.MULTILINE,
+    )
+    assert len(rows) >= 3, "the power table is missing from the pre-registration"
+
+    for rho_text, se_text, delta_text, implied_text in rows:
+        delta, implied, se = detectable_delta_sharpe(
+            sharpe_baseline, float(rho_text), t_observations, z
+        )
+        assert round(se, 4) == float(se_text)
+        assert round(delta, 2) == float(delta_text)
+        assert round(implied, 2) == float(implied_text)
+
+
+def test_the_prediction_is_stated_in_full():
+    """The pre-registered sentence is load-bearing. It must not be softened."""
+    for fragment in (
+        "will not be met by any of the 30",
+        "written before the first",
+        "is a measurement of\n> power, not a reason to change the criterion",
+    ):
+        assert fragment in README, f"the pre-registration lost: {fragment!r}"

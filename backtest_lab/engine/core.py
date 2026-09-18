@@ -43,7 +43,10 @@ class MarketData:
 
     index: pd.DatetimeIndex
     open: np.ndarray
+    high: np.ndarray
+    low: np.ndarray
     close: np.ndarray
+    volume: np.ndarray
     usable: np.ndarray
     can_fill: np.ndarray
     content_sha256: str = ""
@@ -57,10 +60,16 @@ class MarketData:
     ) -> "MarketData":
         usable = clean["usable"].to_numpy(dtype=bool)
         policy: GapPolicy = build_gap_policy(usable)
+        column = lambda name: np.ascontiguousarray(
+            clean[name].to_numpy(dtype=np.float64)
+        )
         return cls(
             index=pd.DatetimeIndex(clean.index),
-            open=np.ascontiguousarray(clean["open"].to_numpy(dtype=np.float64)),
-            close=np.ascontiguousarray(clean["close"].to_numpy(dtype=np.float64)),
+            open=column("open"),
+            high=column("high"),
+            low=column("low"),
+            close=column("close"),
+            volume=column("volume"),
             usable=usable,
             can_fill=policy.can_fill,
             content_sha256=content_sha256,
@@ -71,7 +80,10 @@ class MarketData:
         return MarketData(
             index=self.index[start:end],
             open=self.open[start:end],
+            high=self.high[start:end],
+            low=self.low[start:end],
             close=self.close[start:end],
+            volume=self.volume[start:end],
             usable=self.usable[start:end],
             can_fill=self.can_fill[start:end],
             content_sha256=self.content_sha256,
@@ -291,9 +303,24 @@ def run_backtest(
 
 
 def _frame_for_precompute(market: MarketData) -> pd.DataFrame:
-    """The view a strategy's precompute sees. Prices only, nothing derived."""
+    """The view a strategy's precompute sees: the full bar, nothing derived.
+
+    `high` and `low` are here because they are known at the close of their own
+    bar, so withholding them was an arbitrary restriction rather than a
+    conservative one. They are features and only features: the execution clause
+    forbids any fill inside a bar, so a stop or a target expressed with them is
+    still evaluated at the close and still filled at the next open. See
+    `tests/test_engine.py` for the negative tests that hold that line.
+    """
     return pd.DataFrame(
-        {"open": market.open, "close": market.close, "usable": market.usable},
+        {
+            "open": market.open,
+            "high": market.high,
+            "low": market.low,
+            "close": market.close,
+            "volume": market.volume,
+            "usable": market.usable,
+        },
         index=market.index,
     )
 

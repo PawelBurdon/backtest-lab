@@ -5,12 +5,14 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from backtest_lab.config import newey_west_lag
 from backtest_lab.engine.costs import CostModel
 from backtest_lab.eval.metrics import (
-    breakeven_cost_bps, max_drawdown, newey_west_covariance, sharpe_with_se,
+    breakeven_cost_bps, detectable_delta_sharpe, max_drawdown,
+    newey_west_covariance, sharpe_with_se,
 )
 
 
@@ -151,3 +153,78 @@ def test_cost_model_rescaling_keeps_the_mix():
     assert rescaled.taker_fee_bps == pytest.approx(20.0)
     assert rescaled.half_spread_bps == pytest.approx(2.0)
     assert rescaled.slippage_bps == pytest.approx(4.0)
+
+
+# --------------------------------------------------------------------------
+# Power: how big an edge this sample could ever detect
+# --------------------------------------------------------------------------
+
+
+def test_delta_sharpe_se_matches_a_simulation():
+    """The analytic SE is checked against resampling, not against itself.
+
+    Two correlated return series are simulated many times; the spread of the
+    realised difference of Sharpe ratios must match the formula.
+    """
+    from backtest_lab.eval.metrics import delta_sharpe_standard_error
+
+    rng = np.random.default_rng(17)
+    t_obs, rho, trials = 1460, 0.8, 4000
+    mu_a, mu_b, sigma = 0.0012, 0.0005, 0.02
+
+    z1 = rng.normal(size=(trials, t_obs))
+    z2 = rho * z1 + math.sqrt(1 - rho ** 2) * rng.normal(size=(trials, t_obs))
+    a = mu_a + sigma * z1
+    b = mu_b + sigma * z2
+
+    sr_a = a.mean(axis=1) / a.std(axis=1, ddof=0)
+    sr_b = b.mean(axis=1) / b.std(axis=1, ddof=0)
+    simulated = (sr_a - sr_b).std(ddof=1) * math.sqrt(365)
+
+    analytic = delta_sharpe_standard_error(
+        mu_a / sigma * math.sqrt(365), mu_b / sigma * math.sqrt(365),
+        rho, t_obs,
+    )
+    assert analytic == pytest.approx(simulated, rel=0.05)
+
+
+def test_detectable_delta_is_a_fixed_point():
+    """The required edge must equal z times the SE evaluated AT that edge."""
+    from backtest_lab.config import critical_z_one_sided
+    from backtest_lab.eval.metrics import delta_sharpe_standard_error
+
+    z = critical_z_one_sided()
+    delta, implied, se = detectable_delta_sharpe(0.9729, 0.8, 1460, z)
+    assert implied == pytest.approx(0.9729 + delta)
+    recomputed = delta_sharpe_standard_error(implied, 0.9729, 0.8, 1460)
+    assert se == pytest.approx(recomputed, rel=1e-9)
+    assert delta == pytest.approx(z * se, rel=1e-9)
+
+
+def test_the_bar_rises_as_correlation_falls():
+    """The statement in the pre-registration, as an assertion.
+
+    Low correlation gives a large standard error; high correlation gives a
+    small attainable difference. There is no setting where it is easy.
+    """
+    from backtest_lab.config import critical_z_one_sided
+
+    z = critical_z_one_sided()
+    deltas = [detectable_delta_sharpe(0.9729, rho, 1460, z)[0]
+              for rho in (0.9, 0.8, 0.6, 0.4, 0.0)]
+    assert deltas == sorted(deltas)
+    assert min(deltas) > 0.5
+
+
+def test_drawdown_window_locates_peak_and_trough():
+    from backtest_lab.eval.metrics import drawdown_window
+
+    index = pd.date_range("2024-01-01", periods=6, freq="D", tz="UTC")
+    equity = pd.Series([100.0, 120.0, 90.0, 150.0, 75.0, 200.0], index=index)
+    window = drawdown_window(equity)
+    assert window.depth == pytest.approx(-0.5)
+    assert window.peak_time == index[3]
+    assert window.trough_time == index[4]
+    assert window.recovery_time == index[5]
+    assert window.spans([index[4]]) == [index[4]]
+    assert window.spans([index[0]]) == []

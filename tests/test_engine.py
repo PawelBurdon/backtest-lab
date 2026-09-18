@@ -337,3 +337,106 @@ def test_manifest_records_what_a_rerun_would_need():
     assert manifest["config"]["frozen_rules"]["hac_lag_rule"]
     assert manifest["code_version"]
     assert math.isfinite(manifest["config"]["initial_capital"])
+
+
+# --------------------------------------------------------------------------
+# Intrabar fills are forbidden, without exceptions
+# --------------------------------------------------------------------------
+
+
+class _StopHunter:
+    """Test fixture: expresses a stop using the SAME bar's low.
+
+    Legal as a feature: low[i] is known at the close of bar i. What it must NOT
+    buy the strategy is a fill at that low. The order of high and low inside a
+    bar is unknown, so filling at either lets the run pick the convenient
+    ordering, which is free money and plain look-ahead.
+    """
+
+    name = "test-stop-hunter"
+
+    def precompute(self, df):
+        drawdown = (df["low"] / df["close"].shift(1) - 1.0).fillna(0.0).to_numpy()
+        return drawdown.reshape(-1, 1)
+
+    def on_bar(self, i, features_row, state):
+        if state.position == 1 and features_row[0] < -0.005:
+            return Intent.FLAT
+        return Intent.LONG
+
+
+def test_fill_price_is_always_the_open_of_the_bar_it_executed_on():
+    md = market(600, open_gap_bps=30.0)
+    result = run_backtest(md, _FlipFlop(), CostModel(), initial_capital=CAPITAL)
+
+    assert len(result.trades) > 100
+    for trade in result.trades:
+        bar = md.index.get_loc(trade.fill_time)
+        assert trade.fill_price == md.open[bar]
+        # And never the extremes of any bar involved, unless they coincide.
+        assert trade.fill_price != md.low[bar] or md.low[bar] == md.open[bar]
+        assert trade.fill_price != md.high[bar] or md.high[bar] == md.open[bar]
+
+
+def test_a_stop_expressed_with_the_bars_low_still_fills_at_the_next_open():
+    """high and low may inform a decision. They may never become a fill price."""
+    md = market(600, open_gap_bps=30.0)
+    result = run_backtest(md, _StopHunter(), CostModel(), initial_capital=CAPITAL)
+
+    assert len(result.trades) > 2
+    for trade in result.trades:
+        bar = md.index.get_loc(trade.fill_time)
+        signal_bar = md.index.get_loc(trade.signal_time)
+        assert bar == signal_bar + 1
+        assert trade.fill_price == md.open[bar]
+        assert trade.fill_price != md.low[signal_bar]
+
+
+@pytest.mark.parametrize(
+    "returned",
+    [
+        ("LONG", 61000.0),
+        {"intent": "LONG", "price": 61000.0},
+        61000.0,
+        np.float64(1.0),
+        True,
+    ],
+    ids=["tuple", "dict", "price", "numpy-float", "bool"],
+)
+def test_a_strategy_cannot_express_a_fill_price(returned):
+    """There is no channel through which a strategy can name a price.
+
+    `on_bar` returns an Intent or the run stops. Anything that carries a price,
+    or that merely looks like a position, is refused rather than coerced.
+    """
+
+    class _PriceSetter:
+        name = "test-tries-to-set-a-price"
+
+        def precompute(self, df):
+            return np.empty((len(df), 0), dtype=np.float64)
+
+        def on_bar(self, i, features_row, state):
+            return returned
+
+    md = market(50)
+    with pytest.raises(TypeError, match="must return an Intent"):
+        run_backtest(md, _PriceSetter(), ZERO_COST, initial_capital=CAPITAL)
+
+
+def test_strategies_see_the_whole_bar():
+    seen = {}
+
+    class _Inspector:
+        name = "test-inspects-the-frame"
+
+        def precompute(self, df):
+            seen["columns"] = list(df.columns)
+            return np.empty((len(df), 0), dtype=np.float64)
+
+        def on_bar(self, i, features_row, state):
+            return Intent.FLAT
+
+    md = market(50)
+    run_backtest(md, _Inspector(), ZERO_COST, initial_capital=CAPITAL)
+    assert seen["columns"] == ["open", "high", "low", "close", "volume", "usable"]

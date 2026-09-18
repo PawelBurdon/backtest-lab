@@ -5,8 +5,8 @@ nothing to compare this against and nothing to conclude from it.
 
 - Input: `9243ad3f210738fd8a7fc3dd6e8b8d5b9668cc4fe77fbd1b4813bba0eb184817` (clean layer content hash)
 - Config hash: `b362364b86b5af4f1f4dd24ee3526d12f06f56f54d029c389552703687691e22`
-- Code version: `b04ef29508f5630526dc7ec94720ff9b674d3110-dirty`
-- Run at (UTC): 2026-09-18T12:24:39.143461Z
+- Code version: `96be3054c8a75996e19dcefb7a323f1635433109-dirty`
+- Run at (UTC): 2026-09-18T12:33:36.908268Z
 
 ## The hand calculation
 
@@ -62,6 +62,28 @@ test run as
 | trades | 1 |
 | costs paid (fee / spread / slippage) | 9.9870 / 0.9987 / 1.9974 |
 | breakeven cost per side | 29,164 bps |
+
+**The breakeven figure carries no information in this run.** With a
+single trade, the cost at which the edge disappears is by
+construction the total return itself, so quoting it as "survives
+291% of costs" would be quoting the return twice under a second
+name. The metric starts meaning something at more than one trade.
+
+### Where the drawdown happened
+
+A drawdown number cannot be checked against anything on its own. Its
+dates can.
+
+| | |
+|---|---|
+| peak | 2025-10-06T18:59:59.999000Z at 62,721.73 |
+| trough | 2026-06-25T13:59:59.999000Z at 29,013.78 |
+| recovery | never, inside this window |
+| unusable bars inside the window | 0 |
+
+The window contains no unusable bars, so every point of the equity
+curve inside it was marked to a published price. In particular it
+does not span the 2023-03-24 halt, so the depth needs no caveat.
 
 ## Sharpe ratio, never as a point
 

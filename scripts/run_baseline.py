@@ -26,7 +26,7 @@ from backtest_lab.engine.costs import CostModel  # noqa: E402
 from backtest_lab.engine.strategy import BuyAndHold  # noqa: E402
 from backtest_lab.eval.daily import aggregate_daily  # noqa: E402
 from backtest_lab.eval.metrics import (  # noqa: E402
-    breakeven_cost_bps, max_drawdown, sharpe_with_se,
+    breakeven_cost_bps, drawdown_window, max_drawdown, sharpe_with_se,
 )
 
 INITIAL_CAPITAL = 10_000.0
@@ -96,16 +96,35 @@ def main() -> int:
         writer.writeheader()
         writer.writerows(rows)
 
+    window = drawdown_window(result.equity_series())
+    excluded_inside = window.spans(
+        [ts for ts in result.index[~result.usable]]
+    )
+
     metrics = {
         "strategy": result.strategy_name,
         "initial_capital": result.initial_capital,
         "final_equity": result.final_equity,
         "total_return": result.total_return,
         "max_drawdown": max_drawdown(result.equity),
+        "max_drawdown_window": {
+            "peak_time": window.peak_time.isoformat().replace("+00:00", "Z"),
+            "trough_time": window.trough_time.isoformat().replace("+00:00", "Z"),
+            "recovery_time": (
+                window.recovery_time.isoformat().replace("+00:00", "Z")
+                if window.recovery_time is not None else None
+            ),
+            "peak_equity": window.peak_equity,
+            "trough_equity": window.trough_equity,
+            "unusable_bars_inside": [
+                ts.isoformat().replace("+00:00", "Z") for ts in excluded_inside
+            ],
+        },
         "mean_exposure": result.mean_exposure,
         "trades": len(result.trades),
         "costs": result.cost_breakdown(),
         "breakeven_cost_bps_per_side": breakeven,
+        "breakeven_is_informative": len(result.trades) > 1,
         "sharpe": sharpe.as_dict(),
         "days_full": int(len(daily.full)),
         "days_for_estimator": int(len(daily.for_estimator)),
@@ -218,6 +237,39 @@ def render(result, metrics: dict, market: MarketData, cost: CostModel,
     add(f"| breakeven cost per side | "
         + (f"{breakeven:,.0f} bps |" if breakeven is not None
            else "not reached inside the search bracket |"))
+    add("")
+    if not metrics["breakeven_is_informative"]:
+        add("**The breakeven figure carries no information in this run.** With a")
+        add("single trade, the cost at which the edge disappears is by")
+        add("construction the total return itself, so quoting it as \"survives")
+        add("291% of costs\" would be quoting the return twice under a second")
+        add("name. The metric starts meaning something at more than one trade.")
+        add("")
+
+    window = metrics["max_drawdown_window"]
+    add("### Where the drawdown happened")
+    add("")
+    add("A drawdown number cannot be checked against anything on its own. Its")
+    add("dates can.")
+    add("")
+    add("| | |")
+    add("|---|---|")
+    add(f"| peak | {window['peak_time']} at {window['peak_equity']:,.2f} |")
+    add(f"| trough | {window['trough_time']} at {window['trough_equity']:,.2f} |")
+    add("| recovery | " + (window["recovery_time"] or "never, inside this window") + " |")
+    add(f"| unusable bars inside the window | "
+        f"{len(window['unusable_bars_inside'])} |")
+    add("")
+    if window["unusable_bars_inside"]:
+        add("**Note.** The drawdown window contains bars where equity was carried")
+        add("rather than marked to a price, because the exchange published none.")
+        add("The depth is computed correctly under the frozen policy, but it")
+        add("spans a stretch where the equity curve is a held position with an")
+        add("unobserved value: " + ", ".join(window["unusable_bars_inside"]) + ".")
+    else:
+        add("The window contains no unusable bars, so every point of the equity")
+        add("curve inside it was marked to a published price. In particular it")
+        add("does not span the 2023-03-24 halt, so the depth needs no caveat.")
     add("")
     add("## Sharpe ratio, never as a point")
     add("")

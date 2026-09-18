@@ -80,6 +80,64 @@ Transferability of historical results into the future.
 
 ---
 
+## Pre-registration
+
+**Written 2026-09-18, before the first strategy exists.** The baseline numbers
+it rests on come from the run at commit `96be305`
+([`reports/baseline-buy-and-hold.md`](reports/baseline-buy-and-hold.md)):
+buy-and-hold has an annualised Sharpe ratio of 0.9729 with a standard error of
+0.4989 over 1460 daily observations, and a 95% interval of
+[-0.0049, 1.9506] that includes zero.
+
+### What the criterion actually demands
+
+The verdict requires rejecting H0: dSR <= 0 at z = 2.94. The standard error of
+a difference of Sharpe ratios depends on how correlated the two return series
+are, so the bar moves with that correlation:
+
+| correlation with the baseline | SE(dSR) | required dSR | implied strategy SR |
+|---|---|---|---|
+| 0.9 | 0.2244 | 0.66 | 1.63 |
+| 0.8 | 0.3174 | 0.93 | 1.90 |
+| 0.6 | 0.4490 | 1.32 | 2.29 |
+| 0.4 | 0.5499 | 1.61 | 2.59 |
+| 0.0 | 0.7096 | 2.08 | 3.06 |
+
+Derived, not quoted: `eval/metrics.py::detectable_delta_sharpe` solves the
+fixed point, because the required edge depends on the standard error, which
+depends on the strategy's own Sharpe ratio, which depends on the edge. The
+standard error uses the Jobson-Korkie statistic with Memmel's correction. That
+is a planning approximation assuming iid normal returns; the verdict itself
+uses the HAC variance of the difference, which on autocorrelated or fat-tailed
+returns can come out larger. So these are optimistic bounds on what is
+detectable, not conservative ones.
+
+### The estimator punishes in both directions
+
+Low correlation with the baseline gives a large SE(dSR). High correlation gives
+a small dSR, because a strategy that tracks the baseline closely cannot differ
+from it by much. There is no setting of the correlation in which this is easy.
+That is a property of the estimator, not bad luck.
+
+For scale: the implied strategy Sharpe ratios in that table are the ones this
+sample could tell apart from the baseline at all. Against a baseline that
+returned 291% over four years.
+
+### The prediction
+
+> We predict that the success criterion will not be met by any of the 30
+> declared strategies on this sample. This record was written before the first
+> of them existed. The unattainability of the criterion is a measurement of
+> power, not a reason to change the criterion.
+
+This is a falsifiable prediction about the project itself, and it is a stronger
+artefact than any strategy result would be. If it turns out wrong, something
+real was found. If it turns out right, the measurement was honest. The one
+outcome it rules out is the interesting-looking result that nobody can check.
+
+
+---
+
 ## Data defect policy
 
 (frozen before phase 2; changing it after seeing a result invalidates the result)
@@ -472,6 +530,32 @@ it cannot have.
 optimistic relative to a market order actually sent seconds after the close.
 That is what the slippage component is for.
 
+### No intrabar fills, without exceptions
+
+The fill price is always `open[i + 1]`. `high` and `low` are permitted
+**solely** as features in `precompute`. No stop, target or trailing exit is
+ever filled inside a bar. Exit conditions are evaluated only at a bar's close,
+and the exit executes at the next bar's open. Intrabar fills are forbidden
+without exceptions.
+
+The reason is that the order in which the high and the low occurred inside a
+bar is unknown. Filling at either lets the run pick whichever ordering suits
+it, which is free money and plain look-ahead.
+
+`MarketData` carries the full bar - open, high, low, close, volume - and
+`precompute` sees all of it. Withholding `high` and `low` would not have been
+conservative: they are known at the close of their own bar, so excluding them
+was an arbitrary restriction that would have been lifted at exactly the moment
+it became inconvenient. The decision is made here, before any strategy exists,
+rather than under the influence of one.
+
+**Cost of the extension:** a larger causality surface. Small, because the
+causality check is generic in the number of columns; the new columns are
+covered by adding fixtures to it rather than by writing a second test. Two
+negative tests hold the execution line:
+`test_a_stop_expressed_with_the_bars_low_still_fills_at_the_next_open` and
+`test_a_strategy_cannot_express_a_fill_price`.
+
 ### Sizing: long or flat, full notional
 
 Position state is 0 or 1. No leverage, no partial positions, no shorts.
@@ -544,10 +628,10 @@ This is not a result. There is no strategy to compare it against.
 | | |
 |---|---|
 | total return | 291.14% |
-| max drawdown | -53.74% |
+| max drawdown | -53.74%, peak 2025-10-06, trough 2026-06-25, never recovered |
 | trades | 1 |
 | costs paid | 12.98 of 10,000 |
-| breakeven cost per side | 29,164 bps |
+| breakeven cost per side | 29,164 bps, uninformative at one trade |
 | annualised 0.9729 | **0.9729** |
 | standard error (HAC, lag 7) | **0.4989** |
 | 95% interval, descriptive | **[-0.0049, 1.9506]** |
@@ -673,6 +757,8 @@ had happened in the world; what did happen is the reader's to match.
   changelog.
 - Phase 2 (engine + baseline 1) — done. Execution and cost model frozen. The
   three rigour tests are green: causality, hole, hand calculation.
+- Pre-registration — written 2026-09-18, before any strategy exists.
+- Execution clause: no intrabar fills. MarketData carries full OHLCV.
 - Phase 3 (walk-forward) — not started. Its parameters are deliberately
   unfrozen.
 - Attempt counter: 0 of 30. No strategy exists.

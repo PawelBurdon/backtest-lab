@@ -174,3 +174,124 @@ def breakeven_cost_bps(
         else:
             high_bps = mid
     return 0.5 * (low_bps + high_bps)
+
+
+@dataclass(frozen=True)
+class DrawdownWindow:
+    """Where the worst fall happened, so it can be checked structurally.
+
+    Reported because a drawdown number on its own cannot be verified against
+    anything. Its dates can: they can be compared with known events, and they
+    can be checked against the days the defect policy excluded, where equity is
+    carried rather than marked and the number means something slightly
+    different.
+    """
+
+    depth: float
+    peak_time: pd.Timestamp
+    trough_time: pd.Timestamp
+    recovery_time: "pd.Timestamp | None"
+    peak_equity: float
+    trough_equity: float
+
+    def spans(self, moments: "pd.DatetimeIndex | list") -> list:
+        """Which of the given timestamps fall inside peak..trough."""
+        end = self.trough_time
+        return [
+            pd.Timestamp(m) for m in moments
+            if self.peak_time <= pd.Timestamp(m) <= end
+        ]
+
+
+def drawdown_window(
+    equity: "pd.Series | np.ndarray", index: "pd.DatetimeIndex | None" = None
+) -> DrawdownWindow:
+    """The peak, trough and recovery of the largest drawdown."""
+    if hasattr(equity, "to_numpy"):
+        index = pd.DatetimeIndex(equity.index) if index is None else index
+        values = equity.to_numpy(dtype=np.float64)
+    else:
+        values = np.asarray(equity, dtype=np.float64)
+    if index is None:
+        raise ValueError("an index is required to locate the drawdown")
+
+    peaks = np.maximum.accumulate(values)
+    depths = values / peaks - 1.0
+    trough = int(np.argmin(depths))
+    peak = int(np.argmax(values[: trough + 1]))
+    after = np.flatnonzero(values[trough:] >= values[peak])
+    recovery = index[trough + int(after[0])] if after.size else None
+
+    return DrawdownWindow(
+        depth=float(depths[trough]),
+        peak_time=index[peak],
+        trough_time=index[trough],
+        recovery_time=recovery,
+        peak_equity=float(values[peak]),
+        trough_equity=float(values[trough]),
+    )
+
+
+def delta_sharpe_standard_error(
+    sharpe_a: float,
+    sharpe_b: float,
+    correlation: float,
+    t_observations: int,
+    annualisation: int = SR_ANNUALISATION_DAYS,
+) -> float:
+    """Standard error of SR_a - SR_b, Jobson-Korkie with Memmel's correction.
+
+    Var(SR_a - SR_b) = (1/T) * [2 - 2*rho
+                                + 0.5*(SR_a^2 + SR_b^2 - 2*SR_a*SR_b*rho^2)]
+
+    with the Sharpe ratios in per-period units. This is a PLANNING
+    approximation: it assumes iid normal returns, which the verdict estimator
+    does not. The verdict uses the HAC variance of the difference, and that
+    number can come out larger on autocorrelated or fat-tailed returns. Used
+    here only to say how big an edge this sample could ever detect, which is a
+    question about the sample rather than about any strategy.
+    """
+    if not -1.0 <= correlation <= 1.0:
+        raise ValueError("correlation must be in [-1, 1]")
+    if t_observations < 2:
+        raise ValueError("T must be at least 2")
+
+    scale = math.sqrt(annualisation)
+    a = sharpe_a / scale
+    b = sharpe_b / scale
+    bracket = (
+        2.0 - 2.0 * correlation
+        + 0.5 * (a * a + b * b - 2.0 * a * b * correlation * correlation)
+    )
+    return math.sqrt(max(bracket, 0.0) / t_observations) * scale
+
+
+def detectable_delta_sharpe(
+    sharpe_baseline: float,
+    correlation: float,
+    t_observations: int,
+    critical_z: float,
+    annualisation: int = SR_ANNUALISATION_DAYS,
+    tolerance: float = 1e-10,
+) -> tuple:
+    """The smallest edge this sample could declare, and the SR it implies.
+
+    Solved rather than tabulated: the required delta depends on the standard
+    error, which depends on the strategy's own Sharpe ratio, which depends on
+    the delta. A few fixed-point iterations settle it.
+
+    Returns (required_delta, implied_strategy_sharpe, standard_error).
+    """
+    delta = 1.0
+    se = float("nan")
+    for _ in range(200):
+        se = delta_sharpe_standard_error(
+            sharpe_baseline + delta, sharpe_baseline, correlation,
+            t_observations, annualisation,
+        )
+        new_delta = critical_z * se
+        if abs(new_delta - delta) < tolerance:
+            delta = new_delta
+            break
+        delta = new_delta
+    return delta, sharpe_baseline + delta, se
