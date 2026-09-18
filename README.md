@@ -411,6 +411,32 @@ diagnostic, a sensitivity - and inadmissible when it is the same question
 answered with a more favourable setting.
 
 
+### New decision - 2026-09-18 - warm-up excluded from the evaluation window
+
+**Not an amendment.** Warm-up was never frozen, so nothing was loosened; this
+is a decision taken for the first time, and it is recorded here because it
+changes T and therefore the threshold.
+
+| | |
+|---|---|
+| raised by | Claude Code, while answering the phase 5 gate |
+| decided by | the project owner |
+| rule | new; no existing rule altered |
+| results seen at the time | none; no strategy exists yet |
+
+Warm-up days are excluded. The reason is that a bar inside a warm-up is not the
+strategy choosing to be flat - the strategy does not exist yet - so counting it
+as a zero return understates variance and mean together, which is the same
+error as writing zero instead of NaN on a bar with no published price.
+
+**A suspicious coincidence, stated rather than relied on.** Including 200 flat
+days would scale the measured Sharpe ratio by sqrt(1260/1461) = 0.929, so the
+raw Sharpe ratio a strategy would need rises from 1.98 to about 2.13. Excluding
+warm-up is therefore simultaneously more honest AND easier. The argument does
+not rest on that, and the coincidence is written down so that a reader can
+check the argument without it.
+
+
 ---
 
 ## Raw data
@@ -924,6 +950,15 @@ have an exposure-matched random-entry null on this series at all. The honest
 response is to stop and say so, rather than to compare the strategy against a
 null that is quietly thinner than it claims to be.
 
+
+**Known limitation of scope, not a gap.** A strategy whose mean exposure is
+above roughly 75% is **not measurable by this procedure on this series**, and
+the tripwire will say so rather than produce a number. That rules out the
+quasi-buy-and-hold class in advance. It is an honest narrowing: the question
+this baseline asks - did the entries carry information - stops being answerable
+when the strategy is in the market almost all the time, because there is
+nothing left for the entries to have chosen.
+
 ### What phase 4 could not produce, by construction
 
 This baseline is parameterised by a strategy's trading profile, and no strategy
@@ -937,6 +972,141 @@ reason: drawn against a fixture's profile it would be a picture of the fixture.
 
 Implementation: [`backtest_lab/eval/random_entries.py`](backtest_lab/eval/random_entries.py),
 tests in [`tests/test_random_entries.py`](tests/test_random_entries.py).
+
+
+---
+
+## Phase 5 - what gets measured
+
+(frozen 2026-09-18, before a line of strategy code)
+
+From here the decisions are about WHAT is measured rather than what it is
+measured with. No test catches them, because there is nothing to test: there is
+only a choice.
+
+### What the author had already seen
+
+The honest answer to "was any part of this choice made under the influence of
+something already seen in this data" is **I do not know**, and "no" would be
+false. What had been seen, and how each could steer a choice:
+
+| seen | how it could steer |
+|---|---|
+| the window ends after a **-53.7% drawdown** (2025-10-06 to 2026-06-25, never recovered) | any trend-following or stop-loss design could be proposed because there is a large drawdown to avoid. That is precisely where their advantage lies |
+| the largest hourly moves cluster in 2022-2023, calmer in 2025-2026 | steers towards or away from volatility-based designs |
+| baseline SR 0.97 and a threshold near 1.9 | tells the author what SHAPE of strategy could pass at all, pushing towards low-exposure, highly selective constructions. The power table is itself knowledge derived from this data |
+| price levels: ~20k in 2022, ~85-107k in 2025, ~58-78k in 2026 | steers any threshold expressed in price |
+
+This table stays in the record. It is not a disqualification, and it is not
+laundered by handing the choice to someone else who has seen the same reports -
+that moves the contamination somewhere that leaves no trace in the commits.
+
+### The procedure, frozen
+
+**The whole list is frozen at once, in a declared order, before the first run.
+All of them are run. All of them are reported. No stopping after a good one.
+Nothing added after a result is seen.**
+
+This does not remove the contamination in the choice of classes. What it does
+is reduce it from a SEQUENCE of decisions, each of which sees the result of the
+last, to ONE decision taken once and documented. The contamination of a
+sequence is unbounded; the contamination of a single choice is bounded and a
+reader can falsify it.
+
+### The provenance criterion
+
+> The convention was published before the start of the sample, by someone who
+> never saw it.
+
+The only selection rule that survives the table above, because it puts the
+parameters outside the sample and outside the author.
+
+### The declared list
+
+| # | strategy | source | year | lookback |
+|---|---|---|---|---|
+| 1 | Dual moving average crossover, 50/200 | Brock, Lakonishok and LeBaron (1992), *Journal of Finance*, "Simple Technical Trading Rules and the Stochastic Properties of Stock Returns" | 1992 | 200 days |
+| 2 | Donchian channel breakout, 20/55 | the Turtle trading rules, Dennis and Eckhardt; later published by Faith (2007) | 1983 | 55 days |
+| 3 | RSI(14), 30/70 thresholds | Wilder (1978), *New Concepts in Technical Trading Systems* | 1978 | 14 days |
+
+Every year is earlier than 2022-09, the start of the sample.
+
+**Budget: 3 of 30 once all three have run.** Parameter variants count
+separately - a second setting of the same strategy is a second test. Written
+down here because the temptation will arrive later, phrased as "just checking".
+
+### Path A, and what it costs
+
+Parameters are pre-registered, nothing is fitted, the whole sample is out of
+sample. Chosen because power is the binding constraint and path A keeps the
+larger T, and because it makes the contamination question answerable: path B
+would require choosing a grid after seeing the data, which is the thing the
+table above warns about.
+
+**The cost:** no adaptation at all. A strategy whose canonical parameters do not
+suit BTC on an hourly bar will fail for that reason rather than because the idea
+is wrong. That is a real loss of information, and it is the honest one.
+
+### Day-to-hour translation
+
+**`lookback_bars = lookback_days * 24`.** One rule for every strategy at once,
+no per-strategy choice. All three conventions are daily-bar conventions, and 50
+hourly bars would be a new parameter that merely looks canonical.
+
+**The option that was rejected, so that its cost is visible.** The cleanest
+reading of the conventions would be to compute the features on a daily
+resampling, form one signal per day at the close of the last bar of the UTC day
+and fill at the next open. That is the convention exactly as published. It was
+rejected because resampling introduces the largest look-ahead surface in this
+repository - `label` and `closed`, the UTC day boundary, the incomplete final
+day - which is exactly the class the causality check only catches if somebody
+thinks to write the right fixture. The `* 24` rule gives a practically
+identical indicator (a 1200-bar average is a 50-day average) without that
+surface.
+
+**The cost of `* 24`:** the strategy gets up to 24 times more decision points
+than the convention intends, trades more often and pays more costs; a crossover
+is evaluated at hourly frequency, which is not what Wilder or Dennis had in
+mind. That is a real change of behaviour, not only of resolution.
+
+### Warm-up: excluded, globally
+
+A bar inside a strategy's warm-up is not the strategy choosing to be out of the
+market. The strategy does not exist yet. Counting those days as flat feeds zero
+returns into the estimator, understating variance and mean at once, and mixes a
+measurement of a signal with a measurement of its absence.
+
+**This is the same error as writing zero instead of NaN on a bar with no
+published price, which the defect policy rejected in phase 2.** That is the
+precedent this follows.
+
+The window is **global**, not per strategy: it begins after the maximum lookback
+on the whole declared list, computed from the list. A per-strategy warm-up would
+give each strategy its own T, its own HAC lag from the frozen rule and therefore
+its own threshold - thirty criteria and no comparability - and would break the
+shared evaluation calendar already frozen for the baselines.
+
+**The cost, paid knowingly:** RSI(14) needs 14 days and loses 186 more through
+no fault of its own. Excluding warm-up is not free, it is asymmetric. That is
+the price of one criterion for everything.
+
+| | |
+|---|---|
+| warm-up | 200 days, the longest lookback on the list |
+| evaluation window | 2023-03-20 to 2026-08-31, **1261** calendar days |
+| days excluded by the defect policy | 1 (2023-03-24) |
+| **T** | **1260** |
+| HAC lag from the frozen rule | 7 |
+| threshold dSR at rho = 0.8 | 1.00, implied strategy SR 1.98 |
+
+Nothing in that table is written into the code. The window is derived from the
+declared list by `eval/window.py`, and
+`tests/test_frozen_values.py` recomputes every figure above from it, so changing
+the list or the translation rule moves the window and fails rather than leaving
+a stale number behind.
+
+Implementation: [`backtest_lab/eval/window.py`](backtest_lab/eval/window.py),
+tests in [`tests/test_window.py`](tests/test_window.py).
 
 
 ---
@@ -1122,5 +1292,8 @@ had happened in the world; what did happen is the reader's to match.
 - Baseline 2 (random entries) — mechanism and tests built 2026-09-18. No
   numbers: it is parameterised by a strategy's trade profile and no strategy
   exists.
+- Phase 5 gate — frozen 2026-09-18: provenance criterion, the three declared
+  strategies in order, path A, `* 24` translation, warm-up excluded globally,
+  T = 1260.
 - Findings — two so far, one of which would have produced a false success.
 - Attempt counter: 0 of 30. No strategy exists.

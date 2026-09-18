@@ -131,6 +131,72 @@ VERDICT_COMPONENTS = (
     "empirical p against the random-entry null distribution",
 )
 
+# --- phase 5: what gets measured (frozen 2026-09-18) ---------------------
+
+# Provenance criterion. The only defensible selection rule once the author has
+# seen the reports: it moves the choice of parameters outside the sample and
+# outside the author.
+PROVENANCE_CRITERION = (
+    "the convention was published before the start of the sample, by someone "
+    "who never saw it"
+)
+
+# Day to hour translation, ONE rule for every strategy at once, no per-strategy
+# choice. The conventions below are daily-bar conventions; 50 hourly bars would
+# be a new parameter that merely looks canonical.
+BARS_PER_DAY = 24
+LOOKBACK_TRANSLATION = "lookback_bars = lookback_days * 24"
+
+# Warm-up is excluded, and the window is GLOBAL: it starts after the maximum
+# lookback on the whole declared list, computed once from the list. Per
+# strategy warm-up would give each a different T, a different HAC lag and a
+# different threshold - thirty different criteria and no comparability - and
+# would break the frozen shared evaluation calendar.
+WARMUP_POLICY = (
+    "excluded; the evaluation window starts after the maximum lookback on the "
+    "declared list, the same window for every strategy"
+)
+
+# The declared list. Frozen as a whole, before the first run, in this order.
+# All are run, all are reported, no stopping after a good one, nothing added
+# after a result is seen. Parameter variants count as separate tests.
+DECLARED_STRATEGIES = (
+    {
+        "order": 1,
+        "id": "ma-50-200",
+        "name": "Dual moving average crossover, 50/200",
+        "source": "Brock, Lakonishok and LeBaron (1992), Journal of Finance, "
+                  "'Simple Technical Trading Rules and the Stochastic "
+                  "Properties of Stock Returns' - moving average rules on the "
+                  "50 and 200 day averages",
+        "published_year": 1992,
+        "lookback_days": 200,
+    },
+    {
+        "order": 2,
+        "id": "donchian-20-55",
+        "name": "Donchian channel breakout, 20/55",
+        "source": "the Turtle trading rules, Dennis and Eckhardt, later "
+                  "published by Faith (2007)",
+        "published_year": 1983,
+        "lookback_days": 55,
+    },
+    {
+        "order": 3,
+        "id": "rsi-14-30-70",
+        "name": "RSI(14) with 30/70 thresholds",
+        "source": "Wilder (1978), 'New Concepts in Technical Trading Systems'",
+        "published_year": 1978,
+        "lookback_days": 14,
+    },
+)
+
+SAMPLE_START_YEAR = 2022
+BUDGET_RULE = (
+    "one declared test per strategy on path A; parameter variants count "
+    "separately"
+)
+
 # --- estimator (frozen in phase 0) ---------------------------------------
 
 SR_ANNUALISATION_DAYS = 365
@@ -220,6 +286,12 @@ def frozen_rules() -> dict:
         "random_entry_collision_rule": RANDOM_ENTRY_COLLISION_RULE,
         "empirical_p_rule": EMPIRICAL_P_RULE,
         "random_entry_shortfall_tolerance": RANDOM_ENTRY_SHORTFALL_TOLERANCE,
+        "provenance_criterion": PROVENANCE_CRITERION,
+        "lookback_translation": LOOKBACK_TRANSLATION,
+        "bars_per_day": BARS_PER_DAY,
+        "warmup_policy": WARMUP_POLICY,
+        "budget_rule": BUDGET_RULE,
+        "declared_strategies": [dict(x) for x in DECLARED_STRATEGIES],
         "verdict_is_conjunction": VERDICT_IS_CONJUNCTION,
         "verdict_components": list(VERDICT_COMPONENTS),
     }

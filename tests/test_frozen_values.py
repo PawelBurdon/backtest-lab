@@ -363,3 +363,92 @@ def test_the_verdict_is_a_conjunction_of_two_tests():
     assert len(config.VERDICT_COMPONENTS) == 2
     assert "N = 30 counts strategies" in README
     assert "is NOT a success" in README
+
+
+# --------------------------------------------------------------------------
+# Phase 5: what gets measured
+# --------------------------------------------------------------------------
+
+
+def test_the_provenance_criterion_is_stated_identically_in_both_places():
+    assert config.PROVENANCE_CRITERION == (
+        "the convention was published before the start of the sample, by "
+        "someone who never saw it"
+    )
+    assert "published before the start of the sample, by someone who" in README
+
+
+def test_every_declared_strategy_predates_the_sample():
+    assert len(config.DECLARED_STRATEGIES) == 3
+    for entry in config.DECLARED_STRATEGIES:
+        assert entry["published_year"] < config.SAMPLE_START_YEAR
+        assert entry["source"]
+        assert entry["lookback_days"] > 0
+    orders = [e["order"] for e in config.DECLARED_STRATEGIES]
+    assert orders == sorted(orders) == [1, 2, 3]
+
+
+def test_the_declared_list_matches_the_readme_table():
+    rows = re.findall(r"^\| (\d) \| ([^|]+) \|[^|]+\| (\d{4}) \| (\d+) days \|$",
+                      README, flags=re.MULTILINE)
+    assert len(rows) == 3
+    for (order, _name, year, lookback), entry in zip(rows, config.DECLARED_STRATEGIES):
+        assert int(order) == entry["order"]
+        assert int(year) == entry["published_year"]
+        assert int(lookback) == entry["lookback_days"]
+
+
+def test_the_budget_counts_variants_separately():
+    assert "variants count" in config.BUDGET_RULE
+    assert "Budget: 3 of 30 once all three have run." in README
+    assert "Parameter variants count" in README
+
+
+def test_the_day_to_hour_rule():
+    assert config.LOOKBACK_TRANSLATION == "lookback_bars = lookback_days * 24"
+    assert config.BARS_PER_DAY == 24
+    assert "`lookback_bars = lookback_days * 24`" in README
+
+
+def test_the_evaluation_window_in_the_readme_is_recomputed_from_the_list():
+    """Every figure in the warm-up table, derived rather than trusted."""
+    from pathlib import Path as _Path
+
+    import numpy as np
+    import pandas as pd
+
+    from backtest_lab.eval.metrics import detectable_delta_sharpe
+    from backtest_lab.eval.window import evaluation_window, max_lookback_days
+
+    clean_path = (
+        _Path(__file__).resolve().parents[1]
+        / "data" / "clean" / "BTCUSDT-1h-2022-09-to-2026-08.clean.parquet"
+    )
+    if not clean_path.exists():
+        pytest.skip("the frozen dataset is not in git history")
+
+    clean = pd.read_parquet(clean_path, engine="pyarrow")
+    window = evaluation_window(
+        pd.DatetimeIndex(clean.index), clean["usable"].to_numpy()
+    )
+
+    assert int(extract(r"\| warm-up \| (\d+) days")) == max_lookback_days()
+    assert int(extract(r"\*\*(\d+)\*\* calendar days")) == window.calendar_days
+    assert int(extract(r"\| \*\*T\*\* \| \*\*(\d+)\*\* \|")) == window.t_observations
+    assert int(extract(r"\| HAC lag from the frozen rule \| (\d) \|")) == \
+        config.newey_west_lag(window.t_observations)
+
+    quoted = re.search(
+        r"\| threshold dSR at rho = 0\.8 \| (\d\.\d{2}), implied strategy SR "
+        r"(\d\.\d{2}) \|\n\nNothing in that table",
+        README,
+    )
+    assert quoted, "the phase 5 threshold row is missing"
+    baseline = float(extract(
+        r"annualised Sharpe ratio of (\d+\.\d+) with a standard error of"
+    ))
+    delta, implied, _ = detectable_delta_sharpe(
+        baseline, 0.8, window.t_observations, config.critical_z_one_sided()
+    )
+    assert round(delta, 2) == float(quoted.group(1))
+    assert round(implied, 2) == float(quoted.group(2))
