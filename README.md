@@ -10,6 +10,19 @@ Contract frozen on: 2026-09-18, before any engine code existed.
 
 ---
 
+**No part of the estimator, the thresholds or the procedure has seen a strategy
+result, because no strategy exists.** The success criterion, the cost model, the
+execution rules, the walk-forward split, the difference-of-Sharpe-ratios test
+and both baselines were specified, built and tested before there was anything
+to judge. Every number that could be tuned to a result was frozen while no
+result existed to tune it to.
+
+This is the least visible property of the repository and the one that carries
+the most weight. It cannot be read off the code, only off the order of the
+commits, so it is stated here.
+
+---
+
 ## THE CONTRACT
 
 ### SUCCESS CRITERION
@@ -373,6 +386,30 @@ Why it was admitted despite the permissive direction:
 **Condition 3 remains in force for changes of RULES. This is the only
 permissive amendment admitted; the precedent is limited to arithmetic
 corrections in derived quantities that are independently verifiable.**
+
+### Interpretive precedent I - 2026-09-18 - alternative numbers beside a negative verdict
+
+Not an amendment: nothing changed. A rule was read, and the reading is recorded
+because it generalises.
+
+The contract says the Deflated Sharpe Ratio may enter later "SOLELY as
+supplementary reporting, never as an override of a negative Bonferroni
+verdict". When the random-entry draw count was discussed, the same shape
+appeared in different clothing: a finer p-value computed at 10,000 draws,
+reported beside a verdict computed at 1,000. It would have been correctly
+calculated, honestly labelled, and it would have been an override.
+
+**The general reading: any alternative number printed beside a negative verdict
+is an erosion of that verdict, regardless of intent and regardless of whether
+it is correctly computed.** A reader who sees "failed at n = 1000, would have
+passed at n = 10000" has been handed the second number to believe. The
+mechanism does not care that nobody meant it that way.
+
+What follows from it: supplementary analysis is admissible when it cannot be
+read as a competing verdict on the same question - a different question, a
+diagnostic, a sensitivity - and inadmissible when it is the same question
+answered with a more favourable setting.
+
 
 ---
 
@@ -862,9 +899,30 @@ already blocked for the Deflated Sharpe Ratio.
 | holding times | resampled with replacement from the strategy's empirical holding times |
 | number of trades | identical to the strategy |
 | collisions | a candidate whose holding period would overlap an open position, run past the end, or cover an unusable bar is marked tried **for that trade** and another is drawn; the tried set only grows, so each trade terminates, and it is discarded between trades so a bar rejected for a long hold is still available for a short one |
-| unplaceable trades | skipped, and the count reported; a profile demanding more time in the market than the series has is information, not an error |
+| unplaceable trades | skipped and counted inside a draw; at the run level the tolerance is **zero** and a shortfall stops the run |
 | execution | identical contract: `open[i+1]`, embargo, one-bar intents, 13 bps per side, long/flat, full notional |
 | seeds | spawned from one `SeedSequence`; the whole distribution is reproducible from the base seed and does not depend on execution order |
+
+
+### The exposure-match tripwire
+
+A draw that could not place every trade is not exposure matched, and its lower
+exposure makes it easier to beat, so a shortfall biases the test towards a
+false success. The tolerance is therefore **zero shortfall across every draw**,
+and the anchor is the p-value grid rather than anyone's taste: at 1000 draws
+and alpha = 0.00167 the verdict requires k = 0, so the strategy must beat every
+single draw, so every single draw has to be a valid member of the null. There
+is no level at which "a few bad draws" is harmless when all of them count.
+
+It is a tripwire, not an estimator element: it stops the run for a human
+decision and never adjusts a number.
+
+**When it will fire, and why that is correct.** Placing non-overlapping
+intervals uniformly at random on a line saturates at about 0.7476 coverage, the
+Renyi parking constant. A strategy whose mean exposure approaches that cannot
+have an exposure-matched random-entry null on this series at all. The honest
+response is to stop and say so, rather than to compare the strategy against a
+null that is quietly thinner than it claims to be.
 
 ### What phase 4 could not produce, by construction
 

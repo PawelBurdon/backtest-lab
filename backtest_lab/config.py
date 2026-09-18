@@ -108,6 +108,21 @@ RANDOM_ENTRY_COLLISION_RULE = (
 )
 EMPIRICAL_P_RULE = "(k + 1) / (n + 1), k = draws whose Sharpe ratio is at least the strategy's"
 
+# Tripwire, not an estimator element: how many trades a draw may fail to place
+# before the run stops and asks a human. Zero, and the anchor is the p-value
+# grid rather than a tolerance anyone chose. At 1000 draws and alpha = 0.00167
+# the verdict requires k = 0, so the strategy must beat EVERY draw, so every
+# draw has to be a valid member of the null. A draw short of the requested
+# trades is not exposure matched, and its exposure is lower, which makes it
+# easier to beat - the shortfall biases the test towards a false success.
+#
+# Where this will fire: random sequential placement of non-overlapping
+# intervals on a line saturates near the Renyi parking constant, about 0.7476
+# coverage. A strategy whose mean exposure approaches that cannot have an
+# exposure-matched random-entry null on this series at all, and the honest
+# response is to stop rather than to compare against a thinner null.
+RANDOM_ENTRY_SHORTFALL_TOLERANCE = 0
+
 # A strategy's verdict is the CONJUNCTION of two tests, each at alpha = 0.05/N.
 # N counts strategies, not tests, so a strategy still spends one of the 30.
 VERDICT_IS_CONJUNCTION = True
@@ -204,6 +219,7 @@ def frozen_rules() -> dict:
         "random_entry_trade_count": RANDOM_ENTRY_TRADE_COUNT,
         "random_entry_collision_rule": RANDOM_ENTRY_COLLISION_RULE,
         "empirical_p_rule": EMPIRICAL_P_RULE,
+        "random_entry_shortfall_tolerance": RANDOM_ENTRY_SHORTFALL_TOLERANCE,
         "verdict_is_conjunction": VERDICT_IS_CONJUNCTION,
         "verdict_components": list(VERDICT_COMPONENTS),
     }

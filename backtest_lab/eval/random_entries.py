@@ -38,13 +38,17 @@ import numpy as np
 import pandas as pd
 
 from ..config import (
-    RANDOM_ENTRY_DRAWS, SR_ANNUALISATION_DAYS,
+    RANDOM_ENTRY_DRAWS, RANDOM_ENTRY_SHORTFALL_TOLERANCE, SR_ANNUALISATION_DAYS,
 )
 from ..engine.core import MarketData, RunResult, run_backtest
 from ..engine.costs import CostModel
 from ..engine.strategy import Intent, StrategyState
 from .daily import aggregate_daily
 from .metrics import sharpe_with_se
+
+
+class ExposureMatchTripwire(RuntimeError):
+    """The null could not be exposure matched. A human decides, not the code."""
 
 
 @dataclass(frozen=True)
@@ -260,6 +264,7 @@ def random_entry_distribution(
     n_draws: int = RANDOM_ENTRY_DRAWS,
     base_seed: int = 20260918,
     initial_capital: float = 10_000.0,
+    shortfall_tolerance: int = RANDOM_ENTRY_SHORTFALL_TOLERANCE,
     executor=None,
 ) -> RandomEntryNull:
     """Build the null distribution and read the p-value off it.
@@ -287,6 +292,21 @@ def random_entry_distribution(
             [(market, cost_model, profile.holding_times, profile.n_trades,
               child, initial_capital) for child in children],
         ))
+
+    placed = np.array([r["trades_placed"] for r in results])
+    shortfall = int(profile.n_trades) - placed
+    worst = int(shortfall.max()) if shortfall.size else 0
+    if worst > shortfall_tolerance:
+        short_draws = int((shortfall > shortfall_tolerance).sum())
+        raise ExposureMatchTripwire(
+            f"{short_draws} of {n_draws} draws placed fewer trades than the "
+            f"profile asks for; the worst is short by {worst} of "
+            f"{profile.n_trades}. A draw that is not exposure matched is not a "
+            f"member of this null, and its lower exposure makes it easier to "
+            f"beat, so the shortfall biases the test towards a false success. "
+            f"Mean exposure asked for: {profile.mean_exposure:.3f}; random "
+            f"placement of non-overlapping intervals saturates near 0.7476."
+        )
 
     sharpes = np.array([r["sharpe"] for r in results], dtype=np.float64)
     p_value, k = empirical_p_value(sharpes, observed_sharpe)

@@ -356,3 +356,44 @@ def test_the_report_labels_which_machinery_produced_it():
     assert reported["n_draws"] == 20
     assert reported["base_seed"] == 7
     assert reported["profile"]["n_trades"] == profile.n_trades
+
+
+# --------------------------------------------------------------------------
+# The exposure-match tripwire
+# --------------------------------------------------------------------------
+
+
+def test_a_null_that_cannot_be_exposure_matched_stops_the_run():
+    """Zero tolerance, anchored on the p-value grid rather than on taste.
+
+    The verdict needs k = 0, so the strategy must beat every draw, so every
+    draw has to be a valid member of the null. A short draw has lower exposure
+    and is easier to beat, which biases towards a false success.
+    """
+    from backtest_lab.eval.random_entries import ExposureMatchTripwire
+
+    md = market(600)
+    greedy = TradeProfile(
+        n_trades=50, holding_times=np.array([100]), mean_exposure=0.99
+    )
+    with pytest.raises(ExposureMatchTripwire, match="easier to beat"):
+        random_entry_distribution(md, greedy, 0.0, n_draws=5, base_seed=1)
+
+
+def test_the_tripwire_message_names_the_packing_limit():
+    """So that a reader learns why it fired rather than only that it did."""
+    from backtest_lab.eval.random_entries import ExposureMatchTripwire
+
+    md = market(600)
+    greedy = TradeProfile(
+        n_trades=50, holding_times=np.array([100]), mean_exposure=0.99
+    )
+    with pytest.raises(ExposureMatchTripwire, match="0.7476"):
+        random_entry_distribution(md, greedy, 0.0, n_draws=3, base_seed=1)
+
+
+def test_a_fittable_profile_passes_the_tripwire():
+    md = market()
+    profile = profile_from_run(fixture_run(md))
+    null = random_entry_distribution(md, profile, 0.0, n_draws=20, base_seed=2)
+    assert (null.trades_placed == profile.n_trades).all()
