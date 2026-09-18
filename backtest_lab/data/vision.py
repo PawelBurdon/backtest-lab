@@ -73,8 +73,12 @@ def _get(url: str, *, timeout: int = 60, retries: int = 3) -> bytes:
 def fetch_monthly(symbol: str, interval: str, year: int, month: int) -> MonthlyDump:
     """Download one monthly archive and verify it against its own CHECKSUM.
 
-    A checksum mismatch raises. It is never downgraded to a warning: the entire
-    point of hashing the raw data is that a mismatch stops the research.
+    Verifying the SHA-256 against the published `.CHECKSUM` is a hard
+    precondition of the download, not an option and not a flag. A mismatch
+    raises and is never downgraded to a warning: the entire argument for
+    keeping the data out of the repository is that a third party verifies it
+    against the exchange's own digests, and that argument only holds if a
+    mismatch stops the download. See tests/test_download_integrity.py.
     """
     url = monthly_url(symbol, interval, year, month)
     zip_bytes = _get(url)

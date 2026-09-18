@@ -21,6 +21,7 @@ import pytest
 
 from backtest_lab import config
 from backtest_lab.data import cleaning, defects, segments
+from backtest_lab.engine.costs import CostModel
 
 README = (Path(__file__).resolve().parents[1] / "README.md").read_text(
     encoding="utf-8"
@@ -138,3 +139,79 @@ def test_frozen_rules_dict_reports_the_rules_not_their_results():
     assert rules["segment_split_bars"] == config.SEGMENT_SPLIT_BARS
     assert rules["n_declared_tests"] == config.N_DECLARED_TESTS
     assert rules["defect_tripwire_fraction"] == config.DEFECT_TRIPWIRE_FRACTION
+
+
+# --------------------------------------------------------------------------
+# Execution and costs, frozen before phase 2
+# --------------------------------------------------------------------------
+
+
+def test_cost_components():
+    assert float(extract(r"\| taker fee \| ([\d.]+) \|")) == config.TAKER_FEE_BPS
+    assert float(extract(r"\| half-spread \| ([\d.]+) \|")) == config.HALF_SPREAD_BPS
+    assert float(extract(r"\| slippage \| ([\d.]+) \|")) == config.SLIPPAGE_BPS
+
+
+def test_total_cost_per_side_is_derived_from_the_components():
+    quoted = float(extract(r"\| \*\*total\*\* \| \*\*([\d.]+)\*\* \|"))
+    assert config.total_cost_bps_per_side() == quoted
+    assert config.total_cost_bps_per_side() == (
+        config.TAKER_FEE_BPS + config.HALF_SPREAD_BPS + config.SLIPPAGE_BPS
+    )
+
+
+def test_round_turn_is_twice_the_per_side_cost():
+    per_side, round_turn = re.search(
+        r"### Costs: (\d+) bps per side, (\d+) bps per round turn", README
+    ).groups()
+    assert float(per_side) == config.total_cost_bps_per_side()
+    assert float(round_turn) == 2 * config.total_cost_bps_per_side()
+
+
+def test_cost_model_defaults_are_the_frozen_numbers():
+    model = CostModel()
+    assert model.taker_fee_bps == config.TAKER_FEE_BPS
+    assert model.half_spread_bps == config.HALF_SPREAD_BPS
+    assert model.slippage_bps == config.SLIPPAGE_BPS
+    assert model.total_bps == config.total_cost_bps_per_side()
+
+
+def test_fill_price_rule():
+    assert "Fills at `open[i + 1]`" in README
+    assert config.FILL_PRICE_FIELD == "open"
+    assert config.FILL_BAR_OFFSET == 1
+    assert config.frozen_rules()["fill_price"] == "open[i + 1]"
+
+
+def test_position_states():
+    low, high = re.search(r"Position state is (\d) or (\d)\.", README).groups()
+    assert (int(low), int(high)) == config.POSITION_STATES
+
+
+# --------------------------------------------------------------------------
+# What must NOT be frozen yet
+# --------------------------------------------------------------------------
+
+WALK_FORWARD_WORDS = ("FOLD", "TRAIN", "WALK", "ANCHOR")
+
+
+def test_walk_forward_parameters_are_not_frozen_yet():
+    """Phase 3 has not happened. A default in a config is a decision nobody
+    remembers making, so there must not be one to inherit."""
+    leaked = [
+        name for name in dir(config)
+        if name.isupper() and any(word in name for word in WALK_FORWARD_WORDS)
+    ]
+    assert leaked == [], f"walk-forward parameters leaked into the config: {leaked}"
+
+    rules = config.frozen_rules()
+    leaked_rules = [
+        key for key in rules
+        if any(word in key.upper() for word in WALK_FORWARD_WORDS)
+    ]
+    assert leaked_rules == []
+
+    quoted = re.search(
+        r"(?i)\b(fold|train|test)\s+(length|size|window|count)\s*[:=]\s*\d", README
+    )
+    assert quoted is None, f"the README froze a walk-forward parameter: {quoted}"

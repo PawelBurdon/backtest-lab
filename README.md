@@ -231,6 +231,29 @@ it. The stricter reading also avoids carving an exception into the engine's
 `i -> i+1` execution contract. The cost is one bar of opportunity per hole,
 which over this sample is one bar in four years.
 
+### Amendment 3 - 2026-09-18 - raw data stays out of git history
+
+| | |
+|---|---|
+| found by | Claude Code |
+| rule | where the frozen dataset lives |
+| reason | correctness defect: the original reasoning about verifiability was wrong, and the licensing position is unresolved |
+| direction | **more conservative** - nothing is redistributed |
+| results seen at the time | none; no strategy exists yet |
+
+The earlier position was that a hash without the artefact beside it is
+decorative. That was mistaken. Binance publishes a `.CHECKSUM` next to every
+archive, so a third party checks the data against the source rather than
+against this repository, which does not require trusting the author at all.
+Shipping a copy would have replaced a check with a second thing to trust.
+
+Independently, the Terms of Use contain a broad clause against copying,
+storing, retransmitting and publishing Binance IP, and it was not established
+whether klines fall under it. Both lines of reasoning end in the same place:
+the data is rebuilt from the source and verified against the exchange's own
+digests, and `data/**/*.parquet` is in `.gitignore` so that the rule is
+enforced rather than remembered.
+
 ---
 
 ## Raw data
@@ -258,21 +281,26 @@ Per-archive checksums, versions and the code commit are in
 
 ### Where the data lives
 
-The raw parquet is **not** committed to git history. The Binance Terms of Use
-could not be read programmatically to confirm whether redistributing historical
-market data in a public repository is permitted; the terms pages served only a
-shell without the clauses. Unclear means the conservative branch, because git
-does not forget: a file committed and later found to be undistributable is
-still in every clone.
+The raw parquet is **not** committed to git history, and the manifest is a
+better artefact than the file would have been.
 
-What is committed instead is
-[`data/raw/BTCUSDT-1h-2022-09-to-2026-08.manifest.json`](data/raw/BTCUSDT-1h-2022-09-to-2026-08.manifest.json),
-which carries the SHA-256 of all 48 source archives, plus
-[`scripts/download_raw.py`](scripts/download_raw.py). Together they rebuild the
-identical file and verify it against Binance's own published checksums, so the
-hash in this README is falsifiable by a third party rather than decorative for
-as long as the archives stay up. When the repository gets a remote, the parquet
-goes there as a release asset, not into the history.
+Because Binance publishes a `.CHECKSUM` beside every archive, a third party
+verifies the data against **the source**, not against this repository's copy.
+That is stronger verifiability than shipping the file: it does not require
+trusting the author. Committing a copy would have added a second thing to
+trust, not a second thing to check.
+[`data/raw/BTCUSDT-1h-2022-09-to-2026-08.manifest.json`](data/raw/BTCUSDT-1h-2022-09-to-2026-08.manifest.json)
+carries the SHA-256 of all 48 source archives, and
+[`scripts/download_raw.py`](scripts/download_raw.py) rebuilds the identical
+file and refuses to proceed on any mismatch.
+
+The licensing question points the same way. The Binance Terms of Use contain a
+broad clause against copying, storing, retransmitting and publishing Binance
+IP, and separately prohibit commercial use of market data without written
+consent. Whether klines count as Binance IP was not established, and this is
+not legal advice. Unclear means the conservative branch, because git does not
+forget: a file committed and later found to be undistributable stays in every
+clone. The decision is not revisited without a written source.
 
 The cleaned layer is not committed either, and for a different reason: it is a
 deterministic function of the raw file and the code, so committing it invites
@@ -400,9 +428,149 @@ recomputes the lag by itself.
 
 ---
 
+## Execution and cost model
+
+(frozen before phase 2; changing it after seeing a result invalidates the result)
+
+### Costs: 13 bps per side, 26 bps per round turn
+
+| component | bps per side |
+|---|---|
+| taker fee | 10 |
+| half-spread | 1 |
+| slippage | 2 |
+| **total** | **13** |
+
+Always taker, never maker. A maker fill needs a queue model and a fill
+probability, which are parameters there is nothing here to calibrate them with.
+Taker is an upper bound on cost and cannot be tuned in anyone's favour. The
+taker fee is the undiscounted one: no BNB discount, no VIP tier.
+
+The three components are booked **separately on every trade**, never as one
+number. They are charged at the same proportional rate, so a single number
+would produce the same equity curve; they are still split, because "costs were
+26 bps" and "the fee was 20, the spread 2, the slippage 4" answer different
+questions, and only the second lets a reader check the model against the venue
+they care about.
+
+**Declared bias:** a strategy that turns over often is penalised harder than it
+would be in reality. The bias under-states performance, which is the acceptable
+direction.
+
+Alongside it, always computed: the **breakeven cost level**, the per-side cost
+in bps at which the edge disappears. One number, found by re-running the engine
+at varying cost rather than by solving on paper, so that what gets measured is
+what the engine actually does.
+
+### Fills at `open[i + 1]`
+
+An intent formed at the close of bar i fills at the **open** of bar i+1.
+Filling at its close would hand the strategy an hour of knowledge about a move
+it cannot have.
+
+**Declared bias:** `open[i+1]` is usually close to `close[i]`, so the model is
+optimistic relative to a market order actually sent seconds after the close.
+That is what the slippage component is for.
+
+### Sizing: long or flat, full notional
+
+Position state is 0 or 1. No leverage, no partial positions, no shorts.
+
+**Declared cost:** volatility targeting and position scaling cannot be
+measured, and those are the strongest levers on a Sharpe ratio there are. They
+are cut deliberately: each adds a parameter that would have to be frozen, and
+this project measures an engine rather than optimising a result. Extending this
+is a new declaration in this file, not a tweak.
+
+### Walk-forward is NOT frozen
+
+Fold length, anchored versus rolling, and the number of folds belong to phase 3
+and are deliberately absent from `config.py`. A default value in a config is a
+decision nobody remembers making. The fold-boundary rule in `segments.py`
+exists; its parameters do not. Where a test needs a fold size it names it as a
+test value, and
+`tests/test_frozen_values.py::test_walk_forward_parameters_are_not_frozen_yet`
+fails if any of them appears in this README or in the config.
+
+---
+
+## Phase 2 - the engine
+
+### What a run produces
+
+Nothing is recomputed from a summary; every series is kept.
+
+| output | where |
+|---|---|
+| equity curve | `RunResult.equity`, and `runs/<name>/bars.parquet` |
+| position, per bar | `RunResult.position` - needed for exposure, not just trades |
+| returns, per bar, explicitly | `RunResult.bar_returns` |
+| trade log | `runs/<name>/trades.csv` - signal time and price, fill time and price, units, costs, portfolio after |
+| costs split into fee / spread / slippage, per trade | same file |
+| breakeven cost level | `runs/<name>/metrics.json` |
+| Sharpe with 0.4989 and interval, never a point | same file |
+| run manifest | `runs/<name>/manifest.json` - config hash, seed, input data hash, code version, timestamp |
+
+### The exit criterion: the hand calculation
+
+Buy-and-hold is the one run whose answer can be written down in closed form. An
+intent can first be formed at the close of bar 0, so it fills at the open of bar
+1, and the position is never sold, so no exit cost is ever paid:
+
+```
+E0       = 10,000.00
+c        = 13 bps per side = 0.001300
+open[1]  = 20,064.43     2022-09-01 01:59:59.999 UTC
+close[-1]= 78,581.29     2026-08-31 23:59:59.999 UTC
+
+notional = E0 / (1 + c)       = 9,987.0168780585
+cost     = notional * c       =    12.9831219415
+units    = notional / open[1] =     0.497747350812
+final    = units * close[-1]  = 39,113.6289209118
+
+engine   final equity         = 39,113.6289209118
+difference                    = 0.000e+00
+```
+
+Not "agrees to a tolerance": the difference is exactly zero. The check runs on
+synthetic data and on the real series on every test run.
+
+### Baseline 1, as a reference number
+
+Full report:
+[`reports/baseline-buy-and-hold.md`](reports/baseline-buy-and-hold.md).
+This is not a result. There is no strategy to compare it against.
+
+| | |
+|---|---|
+| total return | 291.14% |
+| max drawdown | -53.74% |
+| trades | 1 |
+| costs paid | 12.98 of 10,000 |
+| breakeven cost per side | 29,164 bps |
+| annualised 0.9729 | **0.9729** |
+| standard error (HAC, lag 7) | **0.4989** |
+| 95% interval, descriptive | **[-0.0049, 1.9506]** |
+| T, daily observations | 1460 |
+
+Read the interval before the point estimate. Buy-and-hold over four years of a
+tripling market has a Sharpe ratio whose 95% interval **includes zero**. That is
+the power limitation from the contract arriving as a measured number rather than
+as a prediction: this sample cannot distinguish a Sharpe ratio of 1 from a
+Sharpe ratio of 0 even for the baseline, which is why the success criterion
+needs a difference of 1.2 to 1.7 before it means anything.
+
+### What is not reported
+
+No strategy Sharpe ratio, because there is no strategy. The attempt counter
+stays at 0 of 30.
+
+---
+
 ## How I know the engine is not lying to me
 
-The engine does not exist yet. These are the parts of the answer that do.
+Three tests. No metric in this repository means anything until all three are
+green.
 
 ### The causality check
 
@@ -423,6 +591,21 @@ controls, and each one must fail the check:
 | `(x - x.mean()) / x.std()` over the full sample | looks like normalisation |
 | `resample('1D', label='left')` | looks like a daily aggregate |
 | `shift(-1)` | the one nobody makes |
+
+### The hand-calculation check
+
+`tests/test_engine.py::test_buy_and_hold_equals_the_hand_calculation`, and the
+same check on the real series. Buy-and-hold is the one run with a closed form,
+so a single assertion catches an off-by-one in the indexing, a cost charged
+twice, a lost bar, a wrong daily aggregation and a broken equity curve at once.
+If it fails, nothing else in this repository is worth computing.
+
+Around it, the checks that would be pointless on their own but nail down the
+pieces: a null strategy must return exactly the initial capital; two identical
+runs must agree bit for bit; zero costs must beat real costs when trading often;
+and a fixture that is handed the next bar's return must produce an equity curve
+that never falls, because an engine that fails to reward foresight would also
+fail to show a real edge.
 
 ### The hole check
 
@@ -488,4 +671,8 @@ had happened in the world; what did happen is the reader's to match.
 - Data defect policy — frozen, implemented, and applied. X = 24. Amended twice
   on 2026-09-18, both amendments more conservative, both recorded in the
   changelog.
-- Phase 2 (engine) — not started.
+- Phase 2 (engine + baseline 1) — done. Execution and cost model frozen. The
+  three rigour tests are green: causality, hole, hand calculation.
+- Phase 3 (walk-forward) — not started. Its parameters are deliberately
+  unfrozen.
+- Attempt counter: 0 of 30. No strategy exists.

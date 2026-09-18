@@ -24,6 +24,7 @@ def make_raw(
     zero_trades: "list[int] | None" = None,
     truncate: "dict[int, int] | None" = None,
     flat: "list[int] | None" = None,
+    open_gap_bps: float = 0.0,
     seed: int = 7,
 ) -> pd.DataFrame:
     """A raw-layer frame in the shape `parse_kline_csv` produces.
@@ -33,6 +34,11 @@ def make_raw(
     zero_trades : bar positions published with zero trade count (D1)
     truncate    : {position: milliseconds short of a full interval} (D2)
     flat        : bar positions where O == H == L == C but trading happened
+    open_gap_bps: size of the jump between one bar's close and the next bar's
+                  open. Zero by default, which makes the series continuous; a
+                  test that needs to tell `open[i+1]` apart from `close[i]`
+                  must ask for a gap, because on a continuous series they are
+                  the same number and the distinction is untestable.
     """
     rng = np.random.default_rng(seed)
     open_time = pd.date_range(FIRST_OPEN, periods=n, freq=HOUR, tz="UTC")
@@ -43,6 +49,9 @@ def make_raw(
     open_ = np.empty(n)
     open_[0] = 60000.0
     open_[1:] = close[:-1]
+    if open_gap_bps:
+        jumps = rng.choice([-1.0, 1.0], size=n) * open_gap_bps * 1e-4
+        open_[1:] = close[:-1] * (1.0 + jumps[1:])
     high = np.maximum(open_, close) * (1.0 + np.abs(rng.normal(0, 0.001, n)))
     low = np.minimum(open_, close) * (1.0 - np.abs(rng.normal(0, 0.001, n)))
 

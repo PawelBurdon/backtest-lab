@@ -39,6 +39,24 @@ SEGMENT_SPLIT_BARS = 24
 # tripwire, not part of the estimator.
 DEFECT_TRIPWIRE_FRACTION = 0.001
 
+# --- execution and costs (frozen before phase 2) -------------------------
+
+# One number per side, conservatively. Always taker, never maker: a maker fill
+# needs a queue model and a fill probability, which are parameters there is
+# nothing here to calibrate them with. Taker is an upper bound on cost and
+# cannot be tuned in anyone's favour.
+TAKER_FEE_BPS = 10.0      # no BNB discount, no VIP tier
+HALF_SPREAD_BPS = 1.0
+SLIPPAGE_BPS = 2.0
+
+# Orders fill at the OPEN of the next bar. Filling at its close would hand the
+# strategy an hour of knowledge about a move it cannot have.
+FILL_PRICE_FIELD = "open"
+FILL_BAR_OFFSET = 1
+
+# Long or flat, full notional, no leverage, no partial positions, no shorts.
+POSITION_STATES = (0, 1)
+
 # --- estimator (frozen in phase 0) ---------------------------------------
 
 SR_ANNUALISATION_DAYS = 365
@@ -57,6 +75,11 @@ def newey_west_lag(t_observations: int) -> int:
     if t_observations < 1:
         raise ValueError("T must be at least 1")
     return int(math.floor(4 * (t_observations / 100) ** (2 / 9)))
+
+
+def total_cost_bps_per_side() -> float:
+    """Derived, never stored: the three components are the frozen numbers."""
+    return TAKER_FEE_BPS + HALF_SPREAD_BPS + SLIPPAGE_BPS
 
 
 def critical_z_one_sided(alpha: float = ALPHA_PER_TEST) -> float:
@@ -102,4 +125,10 @@ def frozen_rules() -> dict:
         "alpha_per_test": ALPHA_PER_TEST,
         "hac_lag_rule": HAC_LAG_RULE,
         "critical_z_one_sided": critical_z_one_sided(),
+        "taker_fee_bps": TAKER_FEE_BPS,
+        "half_spread_bps": HALF_SPREAD_BPS,
+        "slippage_bps": SLIPPAGE_BPS,
+        "total_cost_bps_per_side": total_cost_bps_per_side(),
+        "fill_price": f"{FILL_PRICE_FIELD}[i + {FILL_BAR_OFFSET}]",
+        "position_states": list(POSITION_STATES),
     }
