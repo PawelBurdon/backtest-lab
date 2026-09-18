@@ -461,7 +461,7 @@ def test_the_attempt_counter_matches_the_log():
     place in this repository where a clerical slip would be indistinguishable
     from hiding an attempt.
     """
-    used = int(extract(r"\*\*Used: (\d+) of 30\.\*\*"))
+    used = int(extract(r"\*\*Used: (\d+) of 30\."))
     rows = re.findall(r"^\| (\d+) \| `([a-z0-9-]+)` \| `[0-9a-f]{16}` \| "
                       r"\d{4}-\d{2}-\d{2} \| ", README, flags=re.MULTILINE)
     assert len(rows) == used
@@ -484,7 +484,7 @@ def test_an_attempt_counts_regardless_of_outcome():
     assert "free search channel" in README
     # The degenerate attempt is in the log like any other.
     assert "`rsi-14-30-70`" in README
-    assert int(extract(r"\*\*Used: (\d+) of 30\.\*\*")) == 3
+    assert int(extract(r"\*\*Used: (\d+) of 30\.")) == 3
 
 
 def test_the_prediction_is_not_claimed_to_have_survived_three_tests():
@@ -506,3 +506,45 @@ def test_the_second_list_is_an_open_decision_without_values():
     assert "more contaminated\nthan the first" in README
     assert not hasattr(config, "SECOND_LIST")
     assert len(config.DECLARED_STRATEGIES) == 3
+
+
+# --------------------------------------------------------------------------
+# The repository is closed. These hold the closing statement honest.
+# --------------------------------------------------------------------------
+
+
+def test_unused_budget_is_not_a_smaller_budget():
+    """Lowering N would move alpha permissively. Leaving it unused cannot."""
+    assert config.N_DECLARED_TESTS == 30
+    assert config.ALPHA_PER_TEST == config.ALPHA / 30
+    assert "unused, not withdrawn" in README
+    assert "Spending less of a declared budget can only make a test\nstricter." in README
+
+
+def test_nothing_was_quietly_dropped_from_the_plan():
+    """Every declared-and-unbuilt item carries its reason in the README."""
+    for item, reason in (
+        ("Baseline 3, permutations of trade order", "is not a distribution"),
+        ("Deflated Sharpe Ratio", "Interpretive precedent I"),
+        ("Paper trading", "None did"),
+    ):
+        assert item in README, f"{item} is no longer declared as unimplemented"
+        assert reason in README, f"{item} lost its reason"
+
+
+def test_the_unimplemented_things_are_actually_unimplemented():
+    """A reason in the README and code in the package would be worse than either."""
+    package = Path(inspect.getfile(config)).parent
+    sources = "\n".join(
+        f.read_text(encoding="utf-8") for f in package.rglob("*.py")
+    )
+    for absent in ("deflated", "permutation_baseline", "paper_trading"):
+        assert absent not in sources.lower(), f"{absent} exists despite being declared absent"
+
+
+def test_the_reproduction_recipe_names_every_script_that_exists():
+    scripts = sorted(
+        f.name for f in (Path(inspect.getfile(config)).parents[1] / "scripts").glob("*.py")
+    )
+    for name in scripts:
+        assert name in README, f"scripts/{name} is not in the reproduction recipe"

@@ -21,6 +21,18 @@ This is the least visible property of the repository and the one that carries
 the most weight. It cannot be read off the code, only off the order of the
 commits, so it is stated here.
 
+**The project is closed.** Three strategies were declared, run and failed; the
+power of the sample was then measured, and the measurement says the remaining 27
+attempts have nothing to measure. What was spent to get there is best summarised
+by one of the three failures: the RSI strategy never took a position, because a
+rule adopted to prevent a subtler error caused a blunter one.
+
+> A strategy lost to a rule that exists to prevent a subtler error than the one
+> it caused.
+
+That is the shape of the whole result. The instrument worked; what it measured
+was mostly itself.
+
 ---
 
 ## THE CONTRACT
@@ -75,8 +87,19 @@ configuration, date, result. N used out of 30.
 | 2 | `donchian-20-55` | `c89504279906a332` | 2026-09-18 | FAIL. dSR -0.3390, z = -0.73. Random-entry p = 0.3686. |
 | 3 | `rsi-14-30-70` | `d084331378e427f4` | 2026-09-18 | FAIL. Never took a position; Sharpe ratio undefined. |
 
-**Used: 3 of 30.** How a test is counted is set out under Walk-forward: one per
-parameter set on path A, one for a whole walk-forward procedure on path B.
+**Used: 3 of 30. The remaining 27 are unused, not withdrawn.**
+
+N stays at 30 and alpha stays at 0.05/30. Lowering N after the fact would move
+alpha in the permissive direction, which is not available. **"Unused budget" and
+"smaller budget" are different things**, and the difference runs the safe way:
+correcting for 30 tests while running 3 makes the family-wise error rate lower
+than 0.05, not higher. Spending less of a declared budget can only make a test
+stricter.
+
+How a test is counted is set out under Walk-forward: one per parameter set on
+path A, one for a whole walk-forward procedure on path B. When an attempt counts
+at all is under Results: whenever its config was executed on the evaluation
+data, regardless of outcome.
 
 ### MISSING DATA POLICY (written before the first download)
 
@@ -1340,6 +1363,135 @@ than answered quickly.
 
 ---
 
+## Closing statement
+
+The repository is finished as a measurement instrument. Not abandoned, not
+paused: the thing it was built to find out has been found out.
+
+### What was measured
+
+- That an honest backtest of this shape can be built, and that its arithmetic
+  can be checked against closed forms rather than against itself. The engine
+  agrees with a hand calculation of buy-and-hold to **exactly zero** difference.
+- That the rigour machinery catches real defects, not hypothetical ones. Three
+  are in Findings, one of which would have produced a **false success** out of
+  floating-point noise at exactly the correlations where a strategy is most
+  likely to be tested.
+- **The power of this sample.** At T = 1260 and alpha = 0.05/30, a strategy must
+  reach a Sharpe ratio near 1.98 to be distinguishable from buy-and-hold. The
+  measured correlations, 0.75 and 0.62, confirm the threshold was priced in the
+  right region rather than a convenient one.
+- That three canonical strategies, declared in advance and run without
+  adaptation, do not come close: the nearest was 3.63 standard errors on the
+  wrong side.
+
+### What was not measured, and never will be here
+
+About the market: **nothing**. Three strategies on one instrument over one
+window cannot say whether trend following works, and this repository never
+claimed a design that could.
+
+### Why it stops at 3 of 30
+
+Not fatigue. A measurement. Three facts, each established in phase 5 rather
+than assumed:
+
+1. The threshold needs a Sharpe ratio near 1.98, and the measured correlations
+   confirm that number is not an artefact of a bad assumption.
+2. A long lookback produces too few trades for the standard error to mean what
+   it says, or for the random-entry null to be constructible at all.
+3. A short lookback, under the frozen `* 24` rule, stops being the convention
+   it was taken from.
+
+That is not the bad luck of three choices. It is a description of the space: on
+BTC at an hourly bar, under path A and at this T, the class of strategies that
+are **simultaneously measurable and canonically parameterised** is narrow. The
+remaining 27 attempts would fail in the same three ways, while each new list
+would be more contaminated than the last, because it would see the results of
+the one before.
+
+**The budget of 30 was declared before the power of the sample was known. The
+power is now measured, and it says the remaining attempts have nothing to
+measure.** That is a result, not a resignation.
+
+### What it cost to stop, stated honestly
+
+Nothing that might have worked on this sample will ever be measured here. If
+something existed inside the narrow class of measurable, canonically
+parameterised strategies, it will not be found. That is a real loss and it is
+not softened by the reasons for accepting it.
+
+### The option that was not taken
+
+Extending the sample - a longer history, a second instrument, a lower timeframe -
+attacks the right variable. It attacks T, which is power, rather than attacking
+the choice of strategy. It remains defensible and it is not what happened here,
+because it is a **new declaration and a different project**: phase 1 from
+scratch, a full defect policy for a new instrument, and the timestamp
+synchronisation problem deliberately cut out at the start. It would also be the
+first decision in this repository taken after seeing a result. If it is ever
+done, it belongs behind a new phase 1 gate, not at the end of this one.
+
+A second strategy list on **this** sample was the worst of the three options:
+it spends budget, buys no power, and its contamination grows with every list.
+
+### Declared and not implemented
+
+Three things the contract or the phase plan mentions that were deliberately not
+built. Each is listed with its reason, because a plan that quietly drops items
+is a plan nobody can check.
+
+**Baseline 3, permutations of trade order.** Not implemented. It is a
+path-sensitivity test rather than a baseline - the README said so before any of
+this ran - and at three trades the permutation of three elements has six
+orderings, which is not a distribution. For the one strategy with enough trades
+it would have tested path sensitivity, not edge, and nothing in the verdict
+depends on it.
+
+**Deflated Sharpe Ratio.** Not implemented. With 3 attempts out of 30 the
+deflation changes nothing that matters, and reporting it beside three negative
+verdicts is exactly the construction blocked by Interpretive precedent I: an
+alternative number printed next to a negative verdict erodes it, however
+correctly it is computed.
+
+**Paper trading.** Not in this repository, under any circumstances. It would be
+a separate declaration with separate criteria, and it would require a strategy
+that had passed the verdict. None did.
+
+### Reproducing all of it from nothing
+
+The data is not in git - see Raw data for why - so reproduction starts by
+rebuilding it from the exchange's own archives and verifying it against the
+exchange's own checksums. That is stronger than shipping a copy: it does not
+require trusting this repository.
+
+```
+pip install -r requirements.txt
+
+python scripts/download_raw.py --symbol BTCUSDT --interval 1h \
+    --start 2022-09 --end 2026-08
+python scripts/completeness_report.py \
+    --parquet data/raw/BTCUSDT-1h-2022-09-to-2026-08.parquet
+python scripts/verify_against_api.py \
+    --parquet data/raw/BTCUSDT-1h-2022-09-to-2026-08.parquet
+python scripts/clean_data.py \
+    --raw data/raw/BTCUSDT-1h-2022-09-to-2026-08.parquet
+python scripts/verify_returns.py \
+    --clean data/clean/BTCUSDT-1h-2022-09-to-2026-08.clean.parquet
+python scripts/run_baseline.py \
+    --clean data/clean/BTCUSDT-1h-2022-09-to-2026-08.clean.parquet
+python scripts/run_declared_strategies.py \
+    --clean data/clean/BTCUSDT-1h-2022-09-to-2026-08.clean.parquet
+
+python -m pytest tests
+```
+
+The content hashes quoted in this file are the check: if the rebuilt data hashes
+match, every number below them follows from code that is here.
+
+
+---
+
 ## Findings
 
 Defects the rigour machinery caught, kept because a repository that only
@@ -1529,32 +1681,23 @@ had happened in the world; what did happen is the reader's to match.
 
 ## Status
 
-- Phase 0 (contract) - done, commit 47c92ae.
-- Phase 1 (data) — done. Raw data frozen, hashed, cross-checked, completeness
-  report published.
-- Data defect policy — frozen, implemented, and applied. X = 24. Amended twice
-  on 2026-09-18, both amendments more conservative, both recorded in the
-  changelog.
-- Phase 2 (engine + baseline 1) — done. Execution and cost model frozen. The
-  three rigour tests are green: causality, hole, hand calculation.
-- Pre-registration — written 2026-09-18, before any strategy exists.
-- Verdict estimator (ΔSR, Ledoit–Wolf HAC, one-sided at α = 0.05/30) — built
-  and tested before anything exists to judge. Four tests: identity, scale
-  invariance, known answers from an independent derivation, and a negative
-  control against the overlapping-intervals procedure.
-- Execution clause: no intrabar fills. MarketData carries full OHLCV.
-- Walk-forward — frozen 2026-09-18: two declared paths, anchored, 365-day
-  in-sample, 91-day blocks, 12 folds, T = 1092, purge and embargo taken from
-  the training side. Nothing about it is left open.
-- Baseline 2 (random entries) — mechanism and tests built 2026-09-18. No
-  numbers: it is parameterised by a strategy's trade profile and no strategy
-  exists.
-- Phase 5 gate — frozen 2026-09-18: provenance criterion, the three declared
-  strategies in order, path A, `* 24` translation, warm-up excluded globally,
-  T = 1260.
-- Phase 5 — done. Three declared strategies run, all three failed, 3 of 30
-  spent. Two failures were measured, one was degenerate: the prediction has been
-  tested once, not three times.
-- Open: whether there is a second list, and how it could be chosen.
-- Findings — three so far, one of which would have produced a false success.
-- Attempt counter: 0 of 30. No strategy exists.
+**Closed 2026-09-18.**
+
+- Phase 0 (contract) — frozen before any code.
+- Phase 1 (data) — 35,063 bars, checksum-verified, cross-checked against the
+  REST API, completeness reported.
+- Data defect policy — frozen, implemented, applied. Amended twice, both times
+  more conservatively.
+- Phase 2 (engine + baseline 1) — engine agrees with the hand calculation to
+  exactly zero.
+- Pre-registration — written before any strategy existed.
+- Verdict estimator and both baselines — built and tested before there was
+  anything to judge.
+- Phase 5 — three declared strategies run, all three failed. Two measured, one
+  degenerate: the prediction has been tested once, not three times.
+- **Attempts: 3 of 30. The remaining 27 are unused, not withdrawn.**
+- Findings: three, one of which would have produced a false success.
+- Not implemented, with reasons: baseline 3, the Deflated Sharpe Ratio, paper
+  trading.
+
+Nothing here is ready to trade with real money, and nothing here claims to be.
