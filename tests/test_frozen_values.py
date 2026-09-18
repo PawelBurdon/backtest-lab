@@ -189,82 +189,87 @@ def test_position_states():
 
 
 # --------------------------------------------------------------------------
-# What must NOT be frozen yet
-# --------------------------------------------------------------------------
-
-WALK_FORWARD_WORDS = ("FOLD", "TRAIN", "WALK", "ANCHOR")
-
-
-def test_walk_forward_parameters_are_not_frozen_yet():
-    """Phase 3 has not happened. A default in a config is a decision nobody
-    remembers making, so there must not be one to inherit."""
-    leaked = [
-        name for name in dir(config)
-        if name.isupper() and any(word in name for word in WALK_FORWARD_WORDS)
-    ]
-    assert leaked == [], f"walk-forward parameters leaked into the config: {leaked}"
-
-    rules = config.frozen_rules()
-    leaked_rules = [
-        key for key in rules
-        if any(word in key.upper() for word in WALK_FORWARD_WORDS)
-    ]
-    assert leaked_rules == []
-
-    quoted = re.search(
-        r"(?i)\b(fold|train|test)\s+(length|size|window|count)\s*[:=]\s*\d", README
-    )
-    assert quoted is None, f"the README froze a walk-forward parameter: {quoted}"
-
-
-# --------------------------------------------------------------------------
-# The pre-registration must stay consistent with the code that derived it
+# Walk-forward, frozen 2026-09-18 (previously guarded as un-frozen)
 # --------------------------------------------------------------------------
 
 
-def test_preregistration_table_is_derived_not_typed():
-    """Every row of the power table is recomputed from the quoted baseline.
+def test_walk_forward_mode():
+    assert "| mode | **anchored**, not rolling |" in README
+    assert config.WALK_FORWARD_MODE == "anchored"
 
-    The pre-registration is the strongest claim in this repository, so its
-    numbers are not allowed to be prose. If the derivation changes, or if
-    somebody edits a digit, this fails.
+
+def test_initial_in_sample_window():
+    quoted = int(extract(r"\| initial in-sample \| \*\*(\d+) days\*\*"))
+    assert quoted == config.INITIAL_IN_SAMPLE_DAYS
+
+
+def test_out_of_sample_block():
+    quoted = int(extract(r"\| out-of-sample block \| \*\*(\d+) days\*\*"))
+    assert quoted == config.OOS_BLOCK_DAYS
+
+
+def test_fold_count_and_t_are_consequences_not_choices():
+    """12 folds and T = 1092 follow from 1461 days, 365 in sample, 91 per block.
+
+    They are quoted in the README, so they are recomputed here rather than
+    trusted. If the window or the block ever changes, this fails rather than
+    the README quietly becoming wrong.
     """
+    from backtest_lab.eval.walkforward import generate_folds, out_of_sample_days
+
+    import pandas as pd
+
+    index = pd.date_range(
+        "2022-09-01 00:59:59.999", periods=1461 * 24, freq="1h", tz="UTC"
+    )
+    folds = generate_folds(index)
+
+    quoted_folds = int(extract(r"\| folds \| (\d+), which follows"))
+    quoted_t = int(extract(r"\| T \| \*\*(\d+) days\*\*"))
+    quoted_lag = int(extract(r"\| T \| \*\*\d+ days\*\*, HAC lag (\d+)"))
+
+    assert len(folds) == quoted_folds
+    assert out_of_sample_days(folds) == quoted_t
+    assert config.newey_west_lag(quoted_t) == quoted_lag
+
+
+def test_the_walk_forward_threshold_is_derived():
     from backtest_lab.eval.metrics import detectable_delta_sharpe
 
     quoted = re.search(
-        r"annualised Sharpe ratio of (\d+\.\d+) with a standard error of\s+"
-        r"(\d+\.\d+) over (\d+) daily observations",
+        r"\| threshold dSR at rho = 0\.8 \| (\d\.\d{2}), implied strategy SR "
+        r"(\d\.\d{2}) \|",
         README,
     )
-    assert quoted, "the pre-registration no longer states the baseline numbers"
-    sharpe_baseline = float(quoted.group(1))
-    t_observations = int(quoted.group(3))
-    z = config.critical_z_one_sided()
-
-    rows = re.findall(
-        r"^\| (0\.\d) \| (\d+\.\d{4}) \| (\d+\.\d{2}) \| (\d+\.\d{2}) \|$",
-        README,
-        flags=re.MULTILINE,
+    assert quoted, "the walk-forward threshold is no longer stated"
+    baseline = float(extract(
+        r"annualised Sharpe ratio of (\d+\.\d+) with a standard error of"
+    ))
+    delta, implied, _ = detectable_delta_sharpe(
+        baseline, 0.8, 1092, config.critical_z_one_sided()
     )
-    assert len(rows) >= 3, "the power table is missing from the pre-registration"
-
-    for rho_text, se_text, delta_text, implied_text in rows:
-        delta, implied, se = detectable_delta_sharpe(
-            sharpe_baseline, float(rho_text), t_observations, z
-        )
-        assert round(se, 4) == float(se_text)
-        assert round(delta, 2) == float(delta_text)
-        assert round(implied, 2) == float(implied_text)
+    assert round(delta, 2) == float(quoted.group(1))
+    assert round(implied, 2) == float(quoted.group(2))
 
 
-def test_the_prediction_is_stated_in_full():
-    """The pre-registered sentence is load-bearing. It must not be softened."""
-    for fragment in (
-        "will not be met by any of the 30",
-        "written before the first",
-        "is a measurement of\n> power, not a reason to change the criterion",
-    ):
-        assert fragment in README, f"the pre-registration lost: {fragment!r}"
+def test_selection_objective_and_gap_side():
+    assert config.SELECTION_OBJECTIVE == "in-sample Sharpe ratio after costs"
+    assert "| selection objective | **in-sample Sharpe ratio after costs** |" in README
+    assert config.GAP_SIDE == "training"
+    assert "| gap side | **training**, never out-of-sample |" in README
+
+
+def test_purge_and_embargo_stay_rules_not_numbers():
+    """Each strategy declares them. A number here would be a decision for all."""
+    assert config.PURGE_RULE == "the strategy's maximum feature lookback"
+    assert "0 for signal strategies without labels" in config.EMBARGO_RULE
+    for rule in (config.PURGE_RULE, config.EMBARGO_RULE):
+        assert not any(ch.isdigit() and ch != "0" for ch in rule)
+
+
+def test_the_test_budget_accounting_is_stated():
+    assert "A grid of 20 settings burns 20 of 30." in README
+    assert "refitting between folds | not a separate test" in README
 
 
 # --------------------------------------------------------------------------

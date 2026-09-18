@@ -60,7 +60,8 @@ configuration, date, result. N used out of 30.
 |---|-------------|-------------|------------|--------|
 | - | -           | -           | -          | -      |
 
-**Used: 0 of 30.**
+**Used: 0 of 30.** How a test is counted is set out under Walk-forward: one per
+parameter set on path A, one for a whole walk-forward procedure on path B.
 
 ### MISSING DATA POLICY (written before the first download)
 
@@ -627,33 +628,79 @@ are cut deliberately: each adds a parameter that would have to be frozen, and
 this project measures an engine rather than optimising a result. Extending this
 is a new declaration in this file, not a tweak.
 
-### Walk-forward is NOT frozen
+### Walk-forward
 
-The walk-forward specification belongs to phase 3 and is deliberately absent
-from `config.py`. A default value in a config is a decision nobody remembers
-making. The fold-boundary rule in `segments.py` exists; its parameters do not.
+(frozen 2026-09-18, before any strategy exists)
 
-These are the decisions still open. They are listed by name and without values,
-so that none of them can be settled by omission:
+Walk-forward is the cure for in-sample parameter selection, not a ritual. A
+strategy whose parameters were fixed before it saw the data has nothing to
+cure, and splitting the sample would hand over T for nothing. So there are two
+paths, and which one a strategy takes is **declared before it is written**.
 
-- anchored or rolling windows;
-- how long the in-sample window is;
-- how long the out-of-sample window is;
-- how many folds;
-- **purge** (in-sample to out-of-sample): a feature computed over a window that
-  reaches back across the boundary carries in-sample information into the
-  out-of-sample returns. The causality check will not catch it, because every
-  feature is causal in time; it is the fold boundary that is not. This is the
-  leakage that purging addresses in Lopez de Prado;
-- **embargo** (out-of-sample back to in-sample): the other side of the same
-  problem, needed if a label with a horizon ever appears - a return over the
-  next k bars, say. A label formed at the end of the in-sample window then
-  looks into the out-of-sample window. Two separate decisions, not one.
+#### Path A - parameters pre-registered, no fitting
 
-Nothing here is a recommendation. Where a test needs a window it names it as a
-test value, and
-`tests/test_frozen_values.py::test_walk_forward_parameters_are_not_frozen_yet`
-fails if any of these acquires a value in this README or in the config.
+Parameters come from outside the sample (literature conventions: MA 50/200,
+RSI 14) and are written into this file before the run. The whole sample is out
+of sample: T = 1460, no folds, purge moot. Threshold dSR at rho = 0.8: 0.93,
+implied strategy SR 1.90.
+
+#### Path B - parameters fitted
+
+Walk-forward below is mandatory.
+
+| | |
+|---|---|
+| mode | **anchored**, not rolling |
+| initial in-sample | **365 days** - anchor: a calendar year, the same unit as the sqrt(365) annualisation |
+| out-of-sample block | **91 days** - anchor: a calendar quarter |
+| remainder | **complete blocks only**; a partial block is not evaluated |
+| folds | 12, which follows from the above rather than being chosen |
+| T | **1092 days**, HAC lag 6 from the frozen rule |
+| threshold dSR at rho = 0.8 | 1.08, implied strategy SR 2.05 |
+| selection objective | **in-sample Sharpe ratio after costs** |
+| purge | the strategy's maximum feature lookback |
+| embargo | the strategy's label horizon; 0 for signal strategies without labels |
+| gap side | **training**, never out-of-sample |
+
+**Anchored, and what it costs.** 1,461 days do not leave enough for a rolling
+window: a one-year window would fit on 365 days and throw the rest away. The
+cost is that non-stationarity enters the training window and never leaves it,
+so late folds are fitted on a mixture of regimes, the quality of the fit is
+uneven across folds, and the concatenated out-of-sample series is a mixture
+too. Accepted, and named.
+
+**Why purge and embargo come out of training.** The leak is that parameters
+were fitted on bars which the first out-of-sample features summarise. Removing
+those bars from training removes the overlap at its source; taking them out of
+the evaluated block would hide the symptom and cost T as well. **T therefore
+does not fall because of purging.** The two shave the same edge, so the binding
+constraint is the larger of them rather than their sum: a training window
+ending `max(purge, embargo)` days before a block satisfies both.
+
+**The selection objective is frozen because "fitted" is otherwise undefined.**
+Maximising return would choose different parameters (more risk); maximising
+Calmar would choose different ones again (less drawdown). One objective,
+declared, identical in every fold.
+
+**Diagnostic, reported always, never part of the verdict:** the stability of the
+selected parameters across the 12 folds. Parameters jumping around the grid
+mean the fit is catching noise. It is cheap, and it says more about a strategy
+than any single fold's out-of-sample Sharpe ratio.
+
+#### How the 30 tests are spent
+
+| | cost against the budget of 30 |
+|---|---|
+| Path A, one parameter set | **one test.** A grid of 20 settings burns 20 of 30. |
+| Path B, the whole walk-forward procedure | **one test**, whatever the size of the grid searched inside the folds, because selection happens only on in-sample data through a rule declared in advance, so out-of-sample never takes part in the choice. |
+| refitting between folds | not a separate test |
+
+The asymmetry is deliberate: Path A spends T, Path B spends attempt budget that
+never grows. Past roughly three parameter settings, Path B is the cheaper one.
+Path A is only worth it for a strategy with a single canonical parameterisation.
+
+Implementation: [`backtest_lab/eval/walkforward.py`](backtest_lab/eval/walkforward.py),
+tests in [`tests/test_walkforward.py`](tests/test_walkforward.py).
 
 ---
 
@@ -727,6 +774,44 @@ needs a difference of 1.2 to 1.7 before it means anything.
 
 No strategy Sharpe ratio, because there is no strategy. The attempt counter
 stays at 0 of 30.
+
+---
+
+## Findings
+
+Defects the rigour machinery caught, kept because a repository that only
+records its successes is not evidence of anything.
+
+### A verdict assembled entirely from rounding error
+
+**Found:** 2026-09-18, by the scale-invariance test of the dSR estimator,
+before that test had been written down - it was being drafted when the case
+was tried by hand.
+
+**What happens.** The Sharpe ratio is invariant to scaling, so for two exactly
+proportional return series dSR is zero for every possible sample. The influence
+series that carries the variance cancels term by term - analytically to zero,
+in floating point to about 1e-16. The estimate cancels the same way. The z
+statistic is their ratio, so it was computed as one rounding residue divided by
+another. It came out **z = -5.45**, entirely from noise, and the sign was an
+accident of the bits.
+
+**Why it is dangerous rather than untidy.** The case is not hypothetical: the
+exposure-matched baseline is by construction a scaled copy of buy-and-hold, and
+any strategy that tracks the market closely approaches it. At correlations near
+one the estimator would have produced **false rejections of H0** - that is, a
+declared success - out of arithmetic noise, at exactly the point where a real
+edge is hardest to distinguish and a spurious one is most tempting to believe.
+
+**The fix.** Both the estimate and the variance are compared against the size
+they would have had if the terms had not cancelled. Below a relative threshold
+of 1e-12 they are treated as exactly zero, z is zero, and H0 stands. A separate
+test checks that the rule eats cancellation and not signal: a scaled series
+plus a genuine small difference still produces a finite, correct z.
+
+**What it cost to find:** one test, written because a reviewer asked for an
+invariance that looked too obvious to be worth checking.
+
 
 ---
 
@@ -842,6 +927,8 @@ had happened in the world; what did happen is the reader's to match.
   invariance, known answers from an independent derivation, and a negative
   control against the overlapping-intervals procedure.
 - Execution clause: no intrabar fills. MarketData carries full OHLCV.
-- Phase 3 (walk-forward) — not started. Its parameters are deliberately
-  unfrozen.
+- Walk-forward — frozen 2026-09-18: two declared paths, anchored, 365-day
+  in-sample, 91-day blocks, 12 folds, T = 1092, purge and embargo taken from
+  the training side. Nothing about it is left open.
+- Findings — one so far, and it would have produced a false success.
 - Attempt counter: 0 of 30. No strategy exists.

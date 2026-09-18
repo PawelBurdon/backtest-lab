@@ -57,6 +57,35 @@ FILL_BAR_OFFSET = 1
 # Long or flat, full notional, no leverage, no partial positions, no shorts.
 POSITION_STATES = (0, 1)
 
+# --- walk-forward (frozen 2026-09-18, before any strategy) ---------------
+
+# Walk-forward is the cure for in-sample parameter selection, not a ritual. A
+# strategy whose parameters were fixed before it saw the data has nothing to
+# cure, and splitting the sample would hand over T for nothing. Which path a
+# strategy takes is declared before it is written.
+#
+#   Path A - parameters pre-registered, no fitting. Whole sample out of
+#            sample, no folds, purge moot. Every parameter SET costs one of
+#            the 30 declared tests.
+#   Path B - parameters fitted. Walk-forward below is mandatory. The WHOLE
+#            procedure costs one of the 30, whatever the size of the grid
+#            searched inside the folds, because selection happens only on
+#            in-sample data through a rule declared in advance. Refitting
+#            between folds is not a separate test.
+#
+# The asymmetry is deliberate: A spends T, B spends attempt budget that never
+# grows. Past roughly three parameter settings, B is the cheaper one.
+WALK_FORWARD_MODE = "anchored"
+INITIAL_IN_SAMPLE_DAYS = 365      # anchor: a calendar year, the same unit as sqrt(365)
+OOS_BLOCK_DAYS = 91               # anchor: a calendar quarter
+OOS_REMAINDER_RULE = "complete blocks only; the remainder is not evaluated"
+SELECTION_OBJECTIVE = "in-sample Sharpe ratio after costs"
+
+# Purge and embargo are RULES, not numbers. Each strategy declares them.
+PURGE_RULE = "the strategy's maximum feature lookback"
+EMBARGO_RULE = "the strategy's label horizon; 0 for signal strategies without labels"
+GAP_SIDE = "training"             # both are taken from the training side, never from OOS
+
 # --- estimator (frozen in phase 0) ---------------------------------------
 
 SR_ANNUALISATION_DAYS = 365
@@ -131,4 +160,12 @@ def frozen_rules() -> dict:
         "total_cost_bps_per_side": total_cost_bps_per_side(),
         "fill_price": f"{FILL_PRICE_FIELD}[i + {FILL_BAR_OFFSET}]",
         "position_states": list(POSITION_STATES),
+        "walk_forward_mode": WALK_FORWARD_MODE,
+        "initial_in_sample_days": INITIAL_IN_SAMPLE_DAYS,
+        "oos_block_days": OOS_BLOCK_DAYS,
+        "oos_remainder_rule": OOS_REMAINDER_RULE,
+        "selection_objective": SELECTION_OBJECTIVE,
+        "purge_rule": PURGE_RULE,
+        "embargo_rule": EMBARGO_RULE,
+        "gap_side": GAP_SIDE,
     }
