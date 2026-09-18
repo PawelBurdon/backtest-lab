@@ -4,5 +4,10 @@
 pandas>=2.2
 numpy>=1.26
 pyarrow>=16.0
-requests>=2.32
+# requests is deliberately not used. A local security product on the research
+# machine terminates TLS and presents its own root certificate, which lives in
+# the OS trust store but not in the certifi bundle that requests validates
+# against. backtest_lab/data/http.py uses the standard library instead, which
+# reads the OS trust store, so certificate verification stays ON.
+# requests>=2.32
 pytest>=8.0

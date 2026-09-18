@@ -80,15 +80,88 @@ Transferability of historical results into the future.
 
 ---
 
-## Raw data hash
+## Raw data
 
-Raw data is downloaded once, written to parquet, hashed, and the hash recorded
-here. It is never re-downloaded during the research.
+One instrument, one interval, downloaded once and frozen.
 
-**SHA-256 = (no data downloaded yet — phase 1)**
+| | |
+|---|---|
+| symbol | BTCUSDT (Binance spot) |
+| interval | 1h |
+| window | 2022-09-01 00:00 UTC .. 2026-08-31 23:59:59.999 UTC |
+| bars | 35063 |
+| source | 48 monthly archives from `https://data.binance.vision/data/spot/monthly/klines`, each verified against its published `.CHECKSUM` |
+| file | `data/raw/BTCUSDT-1h-2022-09-to-2026-08.parquet` |
+
+**Raw parquet SHA-256 = `1225bc3bec7434139aee77d52a60e8d7c52d0f758e97b21cd526cd47ada5027f`**
+
+**Content SHA-256 = `0242e8ecc1f5d2409c212227676de8804b3f762d5801394118be15482e2bd9b3`**
+
+The content hash covers the values themselves in a fixed byte layout, so it
+survives a change of parquet writer or library version. The file hash answers
+"is this the same file"; the content hash answers "is this the same data".
+Per-archive checksums, versions and the code commit are in
+`data/raw/BTCUSDT-1h-2022-09-to-2026-08.manifest.json`.
+
+The window is the widest the contract allows (4 years of the declared 3-4),
+ending at the last complete calendar month before the download. The rule is
+"widest allowed window, whole months only", so there is no start date left to
+choose and nothing to tune.
+
+### Why the public dumps rather than the paginated REST API
+
+- Every archive ships a SHA-256 next to it, so the bytes can be checked against
+  the exchange's own digest. The REST API offers nothing comparable.
+- 48 requests instead of roughly 145 paginated calls, with no rate-limit
+  backoff logic to get subtly wrong.
+- A monthly archive is a fixed object. A paginated response depends on request
+  timing, on the 1000-row limit interacting with the requested window, and on
+  the undocumented inclusivity of `startTime`/`endTime`.
+
+The REST API is still used once, as an independent second opinion:
+`scripts/verify_against_api.py` re-fetched 12 random 1000-bar windows and
+compared them field by field with the frozen file.
+
+**11596 bars, 57980 field comparisons, 0 mismatches** (`reports/api-cross-check.json`).
+
+### Three rules enforced in code, not in comments
+
+1. The frame is indexed by **close time**, never open time. A bar is labelled
+   `open + interval - 1ms`, the instant it is actually known. Indexing by open
+   time would make every bar appear one full hour early.
+2. An **unclosed bar is always dropped**, on every path, including the paths
+   where it cannot possibly occur.
+3. Raw data is **downloaded once** and hashed. `download_raw.py` refuses to
+   overwrite an existing dataset.
+
+`tests/test_klines.py` holds the tests for all three.
+
+### Completeness report
+
+`reports/completeness-BTCUSDT-1h.md`, generated without repairing anything.
+
+| finding | value |
+|---|---|
+| bars present / expected | 35063 / 35064 |
+| missing bars | 1, in 1 gap (2023-03-24 13:00 UTC) |
+| duplicate timestamps | 0 |
+| zero-volume bars | 1 (2023-03-24 12:00 UTC) |
+| bars closed early by the exchange | 1 (2023-03-24 12:00 UTC, 39.7 minutes, 0 trades) |
+| OHLC ordering violations | 0 |
+| NaN cells | 0 |
+| max absolute 1h return | 6.24% |
+
+Both anomalies are the same event: the Binance spot halt of 2023-03-24. The
+12:00 bar was published covering 39.7 minutes with zero volume and zero trades,
+and the 13:00 bar was never published at all.
+
+What to do about them is not decided here. It is a contract-level decision and
+it is still open.
 
 ---
 
 ## Status
 
-Phase 0 (contract) — done. Nothing else exists yet, by design.
+- Phase 0 (contract) - done, commit 47c92ae.
+- Phase 1 (data) - done. Raw data frozen, hashed, cross-checked, completeness
+  report published. The gap policy parameter X is still unset.

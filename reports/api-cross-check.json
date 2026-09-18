@@ -1,0 +1,13 @@
+{
+  "symbol": "BTCUSDT",
+  "interval": "1h",
+  "checked_at_utc": "2026-09-18T11:41:47.471263Z",
+  "windows": 12,
+  "seed": 20260918,
+  "bars_compared": 11596,
+  "fields_compared": 57980,
+  "mismatch_count": 0,
+  "mismatches": [],
+  "parquet_sha256": "1225bc3bec7434139aee77d52a60e8d7c52d0f758e97b21cd526cd47ada5027f",
+  "interval_ms": 3600000
+}
