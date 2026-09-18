@@ -11,11 +11,13 @@ venv/
 runs/
 artifacts/
 
-# Derived data (resampled, cached features).
-# Neither data/raw/ nor data/clean/ is ignored: both are produced once, hashed,
-# and their hashes are recorded in the README. Whether the parquet files
-# themselves are committed is still open; for now their manifests are tracked
-# and the parquet files are not.
+# Data files are never committed; their manifests are. The raw parquet stays
+# out of git history until the Binance Terms of Use are confirmed to permit
+# redistribution, and beyond a single instrument data belongs in release assets
+# or git-lfs regardless. The cleaned layer is a deterministic function of the
+# raw file and the code, so committing it would only invite drift.
+# Git does not forget, so this is enforced here rather than remembered.
+data/**/*.parquet
 data/interim/
 data/processed/
 

@@ -6,7 +6,7 @@ missing and left empty.
 
 - Raw parquet SHA-256: `1225bc3bec7434139aee77d52a60e8d7c52d0f758e97b21cd526cd47ada5027f`
 - Clean content SHA-256: `9243ad3f210738fd8a7fc3dd6e8b8d5b9668cc4fe77fbd1b4813bba0eb184817`
-- Built (UTC): 2026-09-18T12:00:37.484538Z
+- Built (UTC): 2026-09-18T12:12:30.480679Z
 
 ## Rules as applied
 

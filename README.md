@@ -107,8 +107,13 @@ forward-filled.
 
 At every hole, regardless of length:
 
-1. The position is force-closed on the last fully observed bar before it.
-2. No entries until the first fully observed bar after it.
+1. ~~The position is force-closed on the last fully observed bar before it.~~
+   **Removed on 2026-09-18 as a look-ahead defect. See amendment 1 in the
+   changelog.** There is no forced close before a hole. The position rides
+   through and realises the move on the far side.
+2. No fills until after the first fully observed bar following the hole. With
+   `j` the first fully observed bar after a hole, the earliest possible fill is
+   `j + 1`, from an intent generated at the close of `j`.
 3. The calendar day containing the hole is excluded from the daily return
    series feeding SR and HAC. The P&L of that day **stays** in total return and
    in max drawdown.
@@ -136,11 +141,95 @@ instrument is a new declaration, not a tweak.
 - The sample is poor in regimes: one uptrend with one crash at the start of the
   window.
 
+### Evaluation calendar and execution contract
+
+(frozen 2026-09-18)
+
+The evaluation calendar is **shared**. 2023-03-24 is excluded from the daily
+series of BOTH the strategy and the baselines. It is a property of the
+evaluation window, not a property of any one series: without it, SR would be
+computed on different T for the two sides and the comparison would lose its
+meaning.
+
+The execution rules bind **every series that generates entries**, baselines
+included:
+
+- Baseline 1, buy-and-hold, generates one entry at the start, so the embargo
+  never binds it in practice. It is still formally subject to it, and it holds
+  its position through a hole exactly as the strategy now does. With the
+  forced close removed, there is no asymmetry left between them.
+- Baseline 2, random entries, is subject to the **identical** execution
+  contract and the **identical** embargo. Otherwise the baseline is handed
+  opportunities the strategy does not have, and the comparison measures a
+  difference of rules rather than a difference of signal.
+
+### Known limitation, documented rather than fixed
+
+An indicator whose window spans a hole is computed over fewer bars than its
+nominal window. No warm-up restart parameter is added: that would mean freezing
+a fifth parameter to handle two bars out of 35,064. The effect is recorded here
+and left alone.
+
 ### Applied to the 2022-09 … 2026-08 dataset
 
 Grid of 35,064 bars, 35,063 present. Defective/missing: 2 contiguous bars
 (2023-03-24 12:00 and 13:00 UTC, Binance spot halt). One segment. One day
 excluded out of 1,461.
+
+---
+
+## Changelog of frozen rules
+
+A frozen rule may be amended only when **all three** conditions hold:
+
+1. no result of any strategy has been seen yet;
+2. the reason is a correctness defect, not an inconvenient number;
+3. the change is **more conservative** - it removes an edge, it does not add
+   one.
+
+Condition 3 is the test that matters in the future: an amendment that improves
+results is rejected regardless of its justification. Every entry records the
+date, the reason, the direction of the change, and who found it.
+
+### Amendment 1 - 2026-09-18 - forced close before a hole removed
+
+| | |
+|---|---|
+| found by | Claude Code, while implementing the policy |
+| rule | hole handling, clause 1 |
+| reason | correctness defect: look-ahead |
+| direction | **more conservative** - removes an edge |
+| results seen at the time | none; no strategy exists yet |
+
+Closing a position on the last fully observed bar before a hole requires
+knowing that the hole is about to happen. A live system does not know that the
+exchange is about to halt. The bias also ran in the flattering direction: it
+spared the strategy a move that would really have hit it. The position now
+rides through the hole; that P&L is real and lands in total return and in max
+drawdown, and it stays out of the SR series only because clause 3 already drops
+the whole day.
+
+A negative test,
+`tests/test_segments_and_gaps.py::test_flatten_must_not_come_back`, fails if
+anybody reintroduces the forced close as an improvement.
+
+### Amendment 2 - 2026-09-18 - embargo extended through the first bar after a hole
+
+| | |
+|---|---|
+| found by | Claude Code, ambiguity; resolved by the project owner |
+| rule | hole handling, clause 2 |
+| reason | correctness defect: a fill priced on pre-halt information |
+| direction | **more conservative** - one fewer opportunity per hole |
+| results seen at the time | none; no strategy exists yet |
+
+The original wording left open whether the first fully observed bar after a
+hole may execute. It may not. A fill on `j` would come from an intent generated
+at the close of `j - 1`, the last bar before the halt: priced on pre-halt
+information and executing after the gap, systematically on the wrong side of
+it. The stricter reading also avoids carving an exception into the engine's
+`i -> i+1` execution contract. The cost is one bar of opportunity per hole,
+which over this sample is one bar in four years.
 
 ---
 
@@ -166,6 +255,31 @@ survives a change of parquet writer or library version. The file hash answers
 "is this the same file"; the content hash answers "is this the same data".
 Per-archive checksums, versions and the code commit are in
 `data/raw/BTCUSDT-1h-2022-09-to-2026-08.manifest.json`.
+
+### Where the data lives
+
+The raw parquet is **not** committed to git history. The Binance Terms of Use
+could not be read programmatically to confirm whether redistributing historical
+market data in a public repository is permitted; the terms pages served only a
+shell without the clauses. Unclear means the conservative branch, because git
+does not forget: a file committed and later found to be undistributable is
+still in every clone.
+
+What is committed instead is
+[`data/raw/BTCUSDT-1h-2022-09-to-2026-08.manifest.json`](data/raw/BTCUSDT-1h-2022-09-to-2026-08.manifest.json),
+which carries the SHA-256 of all 48 source archives, plus
+[`scripts/download_raw.py`](scripts/download_raw.py). Together they rebuild the
+identical file and verify it against Binance's own published checksums, so the
+hash in this README is falsifiable by a third party rather than decorative for
+as long as the archives stay up. When the repository gets a remote, the parquet
+goes there as a release asset, not into the history.
+
+The cleaned layer is not committed either, and for a different reason: it is a
+deterministic function of the raw file and the code, so committing it invites
+the copy and the recipe to drift apart. Its hash is in its manifest.
+
+**Pre-emptive rule:** beyond a single instrument, data goes to release assets or
+git-lfs, never into git history.
 
 The window is the widest the contract allows (4 years of the declared 3-4),
 ending at the last complete calendar month before the download. The rule is
@@ -237,9 +351,9 @@ against a summary of it.
 | D1, D2, signatures | [`backtest_lab/data/defects.py`](backtest_lab/data/defects.py) | [`tests/test_defects.py`](tests/test_defects.py) |
 | derived layer, own hash, no fill | [`backtest_lab/data/cleaning.py`](backtest_lab/data/cleaning.py) | [`tests/test_defects.py`](tests/test_defects.py) |
 | X = 24, segments, fold boundary | [`backtest_lab/data/segments.py`](backtest_lab/data/segments.py) | [`tests/test_segments_and_gaps.py`](tests/test_segments_and_gaps.py) |
-| flatten, embargo | [`backtest_lab/engine/gaps.py`](backtest_lab/engine/gaps.py) | [`tests/test_segments_and_gaps.py`](tests/test_segments_and_gaps.py) |
+| embargo, and the absence of flatten | [`backtest_lab/engine/gaps.py`](backtest_lab/engine/gaps.py) | [`tests/test_segments_and_gaps.py`](tests/test_segments_and_gaps.py) |
 | excluded days, HAC lag rule | [`backtest_lab/eval/daily.py`](backtest_lab/eval/daily.py) | [`tests/test_daily_and_hac.py`](tests/test_daily_and_hac.py) |
-| frozen constants and rules | [`backtest_lab/config.py`](backtest_lab/config.py) | [`tests/test_daily_and_hac.py`](tests/test_daily_and_hac.py) |
+| frozen constants and rules | [`backtest_lab/config.py`](backtest_lab/config.py) | [`tests/test_frozen_values.py`](tests/test_frozen_values.py) |
 
 ### The cleaned layer
 
@@ -312,9 +426,29 @@ controls, and each one must fail the check:
 
 ### The hole check
 
-A strategy that wants to be fully invested on every bar is run through the gap
-policy, and its exposure inside the hole must be exactly zero. It is the
-hardest case for the rule: if anything survives into a hole, this catches it.
+Note what the check asserts, because it is the opposite of what it asserted
+before amendment 1. Carrying a position through a hole is the policy; changing
+one there is the violation. So the invariant is not "flat inside the hole", it
+is **zero position changes on embargoed bars**: no fill inside the hole, and
+none on the first fully observed bar after it either.
+
+A strategy that wants to be fully invested on every bar and a strategy that
+wants out the moment the hole starts are both run through the gap policy. The
+first must stay invested across the hole; the second must not get out until
+`j + 1`. Both must show zero changes on embargoed bars.
+
+### Frozen values have one home
+
+Every number frozen in this README and used in code is stored once, in
+[`backtest_lab/config.py`](backtest_lab/config.py), and
+[`tests/test_frozen_values.py`](tests/test_frozen_values.py) parses this file
+and compares it against the config. If the two ever disagree, the test fails
+and says which value drifted.
+
+Covered: N = 30, alpha, the Bonferroni per-test alpha and its critical z,
+the sqrt(365) annualisation, X = 24, the D2 tolerance of 1s, and the 0.1%
+tripwire. The HAC lag and the critical z are stored as rules and computed,
+never as results.
 
 ### Return verification
 
@@ -351,5 +485,7 @@ had happened in the world; what did happen is the reader's to match.
 - Phase 0 (contract) - done, commit 47c92ae.
 - Phase 1 (data) — done. Raw data frozen, hashed, cross-checked, completeness
   report published.
-- Data defect policy — frozen, implemented, and applied. X = 24.
+- Data defect policy — frozen, implemented, and applied. X = 24. Amended twice
+  on 2026-09-18, both amendments more conservative, both recorded in the
+  changelog.
 - Phase 2 (engine) — not started.

@@ -2,13 +2,13 @@
   "layer": "clean",
   "symbol": "BTCUSDT",
   "interval": "1h",
-  "built_at_utc": "2026-09-18T12:00:37.484538Z",
+  "built_at_utc": "2026-09-18T12:12:30.480679Z",
   "source_raw_file": "BTCUSDT-1h-2022-09-to-2026-08.parquet",
   "source_raw_parquet_sha256": "1225bc3bec7434139aee77d52a60e8d7c52d0f758e97b21cd526cd47ada5027f",
   "source_raw_content_sha256": "0242e8ecc1f5d2409c212227676de8804b3f762d5801394118be15482e2bd9b3",
   "clean_parquet_sha256": "83ca1142996c712024c8da7cd465bf90f8526e7b216dcc4b382d0b6178e1744b",
   "clean_content_sha256": "9243ad3f210738fd8a7fc3dd6e8b8d5b9668cc4fe77fbd1b4813bba0eb184817",
-  "code_commit": "439c93f2c9366911c1fe4cba4a7039169bc859f7",
+  "code_commit": "497f1cc39359efe5cf0de69729aa162772fa8228",
   "frozen_rules": {
     "symbol": "BTCUSDT",
     "interval": "1h",
@@ -21,7 +21,8 @@
     "alpha": 0.05,
     "n_declared_tests": 30,
     "alpha_per_test": 0.0016666666666666668,
-    "hac_lag_rule": "floor(4 * (T / 100) ** (2 / 9))"
+    "hac_lag_rule": "floor(4 * (T / 100) ** (2 / 9))",
+    "critical_z_one_sided": 2.9351994688667062
   },
   "defects": {
     "grid_bars": 35064,

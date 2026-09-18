@@ -59,6 +59,30 @@ def newey_west_lag(t_observations: int) -> int:
     return int(math.floor(4 * (t_observations / 100) ** (2 / 9)))
 
 
+def critical_z_one_sided(alpha: float = ALPHA_PER_TEST) -> float:
+    """The one-sided normal critical value for `alpha`, computed not quoted.
+
+    The README states z ~ 2.94 for the Bonferroni-corrected alpha. That number
+    is a consequence of N = 30, not an independent choice, so it is derived
+    here by inverting the normal CDF with `math.erf` rather than stored. If N
+    ever changed, a stored 2.94 would quietly stop matching it.
+    """
+    if not 0.0 < alpha < 0.5:
+        raise ValueError("alpha must be strictly between 0 and 0.5")
+
+    def upper_tail(z: float) -> float:
+        return 0.5 * math.erfc(z / math.sqrt(2.0))
+
+    low, high = 0.0, 40.0
+    for _ in range(200):
+        mid = 0.5 * (low + high)
+        if upper_tail(mid) > alpha:
+            low = mid
+        else:
+            high = mid
+    return 0.5 * (low + high)
+
+
 def frozen_rules() -> dict:
     """Everything a run manifest must record about the frozen decisions."""
     return {
@@ -77,4 +101,5 @@ def frozen_rules() -> dict:
         "n_declared_tests": N_DECLARED_TESTS,
         "alpha_per_test": ALPHA_PER_TEST,
         "hac_lag_rule": HAC_LAG_RULE,
+        "critical_z_one_sided": critical_z_one_sided(),
     }

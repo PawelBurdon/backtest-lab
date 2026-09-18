@@ -1,4 +1,4 @@
-"""Segmentation at X = 24 bars, and the flatten/embargo rule around holes."""
+"""Segmentation at X = 24 bars, and the embargo rule around holes."""
 
 from __future__ import annotations
 
@@ -10,8 +10,9 @@ from backtest_lab.config import SEGMENT_SPLIT_BARS
 from backtest_lab.data.segments import (
     build_segments, find_holes, fold_is_within_one_segment,
 )
+from backtest_lab.engine import gaps as gaps_module
 from backtest_lab.engine.gaps import (
-    apply_gap_policy, build_gap_policy, exposure_inside_holes,
+    apply_gap_policy, build_gap_policy, position_changes_inside_embargo,
 )
 
 HOUR = pd.Timedelta(hours=1)
@@ -94,17 +95,42 @@ def test_hole_at_the_start_and_end_of_the_series():
 
 
 # --------------------------------------------------------------------------
-# Flatten and embargo
+# The embargo, and the flatten rule that was removed
 # --------------------------------------------------------------------------
 
 
-def test_always_long_strategy_holds_nothing_inside_a_hole():
-    """Item 5 of the rigour family, at the level the rule is defined.
+def test_no_fills_inside_a_hole():
+    n = 200
+    usable = usable_with_hole(n, 80, 12)
+    policy = build_gap_policy(usable)
+    assert not policy.can_fill[80:92].any()
 
-    A strategy that wants to be fully invested on every single bar is the
-    hardest case for the rule: if anything survives into the hole, this catches
-    it. The engine in phase 2 enforces the same permissions bar by bar and this
-    assertion is re-run against its output.
+
+def test_embargo_covers_the_first_fully_observed_bar_after_the_hole():
+    """j may not execute; the earliest fill is j+1, from an intent at close(j).
+
+    A fill on j would come from an intent generated at close(j-1), the last bar
+    before the halt. That intent was priced on pre-halt information and would
+    execute after the gap, systematically on the wrong side of it.
+    """
+    n = 200
+    usable = usable_with_hole(n, 80, 12)
+    policy = build_gap_policy(usable)
+
+    j = 92
+    assert bool(policy.usable[j])
+    assert bool(policy.first_after_hole[j])
+    assert not bool(policy.can_fill[j])
+    assert bool(policy.can_fill[j + 1])
+
+
+def test_position_rides_through_the_hole():
+    """The consequence of removing flatten, stated as a test.
+
+    An always-invested strategy stays invested across the hole and realises the
+    move on the far side. That P&L is real and belongs in total return and max
+    drawdown; it stays out of the SR series only because the whole day is
+    already excluded.
     """
     n = 200
     usable = usable_with_hole(n, 80, 12)
@@ -113,41 +139,72 @@ def test_always_long_strategy_holds_nothing_inside_a_hole():
     always_long = np.ones(n, dtype=np.float64)
     effective = apply_gap_policy(always_long, policy)
 
-    assert exposure_inside_holes(effective, policy) == 0.0
-    assert (effective[80:92] == 0.0).all()
-    assert (effective[:80] == 1.0).all()
-    assert (effective[92:] == 1.0).all()
+    assert (effective[79:93] == 1.0).all()
+    assert position_changes_inside_embargo(effective, policy) == 0
 
 
-def test_forced_exit_lands_on_the_last_usable_bar_before_the_hole():
+def test_flatten_must_not_come_back():
+    """Negative test. Flatten was removed on 2026-09-18 as a look-ahead defect.
+
+    Closing a position on the last bar before a hole requires knowing the hole
+    is coming, which a live system does not. The bias also ran in the
+    flattering direction: it spared the strategy a move it would really have
+    taken. If anybody reintroduces it as an improvement, this fails.
+    """
+    n = 200
+    hole_start = 80
+    usable = usable_with_hole(n, hole_start, 12)
+    policy = build_gap_policy(usable)
+
+    # The policy exposes no notion of a forced exit.
+    assert not hasattr(policy, "forced_exit")
+    assert not hasattr(gaps_module, "exposure_inside_holes")
+
+    # And an invested position is not closed on the bar before the hole.
+    effective = apply_gap_policy(np.ones(n, dtype=np.float64), policy)
+    assert effective[hole_start - 1] == 1.0
+    assert effective[hole_start] == 1.0
+
+
+def test_an_intent_to_exit_cannot_execute_during_the_embargo():
     n = 200
     usable = usable_with_hole(n, 80, 12)
     policy = build_gap_policy(usable)
 
-    assert policy.forced_exit.sum() == 1
-    assert bool(policy.forced_exit[79])
-    assert not bool(policy.forced_exit[80])
-    # The exit executes on a bar that has a price. Nothing is ever filled at a
-    # price that does not exist.
-    assert bool(policy.can_fill[79])
-    assert not bool(policy.can_fill[80])
+    # Long until the hole, wants out from the first bar of the hole onwards.
+    intended = np.ones(n, dtype=np.float64)
+    intended[80:] = 0.0
+    effective = apply_gap_policy(intended, policy)
+
+    assert (effective[80:93] == 1.0).all()   # carried through hole and through j
+    assert effective[93] == 0.0              # first legal fill
+    assert position_changes_inside_embargo(effective, policy) == 0
 
 
-def test_reentry_is_possible_only_from_the_first_usable_bar_after():
-    n = 200
-    usable = usable_with_hole(n, 80, 12)
-    policy = build_gap_policy(usable)
-    assert not policy.can_fill[80:92].any()
-    assert bool(policy.can_fill[92])
-
-
-def test_multiple_holes_each_get_their_own_forced_exit():
+def test_each_hole_gets_its_own_embargo_bar():
     n = 300
     usable = np.ones(n, dtype=bool)
     usable[50:55] = False
     usable[200:230] = False
     policy = build_gap_policy(usable)
-    assert np.flatnonzero(policy.forced_exit).tolist() == [49, 199]
+    assert np.flatnonzero(policy.first_after_hole).tolist() == [55, 230]
+    assert not policy.can_fill[55]
+    assert not policy.can_fill[230]
+
+
+def test_a_series_that_starts_usable_has_no_embargo_on_bar_zero():
+    policy = build_gap_policy(np.ones(10, dtype=bool))
+    assert not policy.first_after_hole.any()
+    assert policy.can_fill.all()
+
+
+def test_a_series_that_starts_inside_a_hole_embargoes_its_first_usable_bar():
+    usable = np.ones(10, dtype=bool)
+    usable[:3] = False
+    policy = build_gap_policy(usable)
+    assert bool(policy.first_after_hole[3])
+    assert not bool(policy.can_fill[3])
+    assert bool(policy.can_fill[4])
 
 
 def test_position_and_policy_lengths_must_match():
