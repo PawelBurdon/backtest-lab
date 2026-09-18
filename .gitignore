@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Run outputs: equity curves, trade logs, manifests, plots.
+# Regenerable from raw data + config, so not tracked.
+runs/
+artifacts/
+
+# Derived data (resampled, segmented, cached features).
+# Raw data under data/raw/ is deliberately NOT ignored: it is downloaded once,
+# hashed, and the hash is recorded in the README. Whether the parquet file
+# itself is committed is decided in phase 1.
+data/interim/
+data/processed/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
