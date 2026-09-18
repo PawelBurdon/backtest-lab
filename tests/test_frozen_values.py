@@ -474,3 +474,35 @@ def test_every_logged_attempt_is_on_the_declared_list():
                       README, flags=re.MULTILINE)
     declared = {e["id"] for e in config.DECLARED_STRATEGIES}
     assert set(rows) <= declared, "an attempt was logged that was never declared"
+
+
+def test_an_attempt_counts_regardless_of_outcome():
+    """The rule that stops the budget becoming a function of the result."""
+    assert "REGARDLESS OF THE OUTCOME" in config.ATTEMPT_COUNTING_RULE
+    assert "never traded" in config.ATTEMPT_COUNTING_RULE
+    assert "**regardless of the outcome**" in README
+    assert "free search channel" in README
+    # The degenerate attempt is in the log like any other.
+    assert "`rsi-14-30-70`" in README
+    assert int(extract(r"\*\*Used: (\d+) of 30\.\*\*")) == 3
+
+
+def test_the_prediction_is_not_claimed_to_have_survived_three_tests():
+    """Two of the three failed procedurally, so the count is not the evidence."""
+    assert "tested once, not three times" in README
+    assert "FAIL-degenerate" in README
+    assert "FAIL-measured" in README
+
+
+def test_the_understated_standard_error_is_recorded_not_fixed():
+    assert "understated, and by an\nunknown amount" in README
+    assert "A minimum trade count would be a" in README
+    for forbidden in ("MIN_TRADES", "MINIMUM_TRADES", "BLOCK_BOOTSTRAP"):
+        assert not hasattr(config, forbidden), f"{forbidden} was added after the fact"
+
+
+def test_the_second_list_is_an_open_decision_without_values():
+    assert "Whether there is a second list" in README
+    assert "more contaminated\nthan the first" in README
+    assert not hasattr(config, "SECOND_LIST")
+    assert len(config.DECLARED_STRATEGIES) == 3

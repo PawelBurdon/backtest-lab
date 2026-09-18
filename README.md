@@ -1145,37 +1145,197 @@ Full report: [`reports/declared-strategies.md`](reports/declared-strategies.md).
 All three were frozen as a list before any ran, all three ran, and all three are
 here. None was reported alone.
 
+**What this sample licenses.** About the market: nothing. About the procedure: a
+great deal. That is a statement of scope, not modesty. Three strategies on one
+instrument over one window cannot say whether trend following works; they can
+say precisely what this measurement apparatus does when it meets a real
+strategy, and two of the three answered that question rather than the market's.
+
 Evaluation window 2023-03-20 to 2026-08-31, T = 1260, HAC lag 7. Buy-and-hold on
 the same window: **SR 0.9045, SE 0.5280**.
 
-| # | strategy | SR | SE | dSR vs B&H | z | p | random-entry p | verdict |
-|---|---|---|---|---|---|---|---|---|
-| 1 | `ma-50-200` | 0.6329 | 0.5092 | -0.2716 | -0.697 | 0.757 | null not constructible | **FAIL** |
-| 2 | `donchian-20-55` | 0.5654 | 0.5376 | -0.3390 | -0.728 | 0.767 | 0.3686 | **FAIL** |
-| 3 | `rsi-14-30-70` | undefined | - | - | - | - | - | **FAIL** |
+| # | strategy | SR | SE | dSR vs B&H | z | p | rho | random-entry p | outcome |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | `ma-50-200` | 0.6329 | 0.5092 | -0.2716 | -0.697 | 0.757 | 0.750 | null not constructible | **FAIL-measured** |
+| 2 | `donchian-20-55` | 0.5654 | 0.5376 | -0.3390 | -0.728 | 0.767 | 0.618 | 0.3686 | **FAIL-measured** |
+| 3 | `rsi-14-30-70` | undefined | - | - | - | - | - | - | **FAIL-degenerate** |
 
-Rejection needed z > 2.935. The closest of the three was 3.6 standard errors
-away, on the wrong side. Both measurable strategies had a LOWER Sharpe ratio
-than buy-and-hold, so the one-sided test was never in question: there was no
-edge to test the significance of.
+Rejection needed z > 2.935. The closest was **3.63 standard errors away, on the
+wrong side**. Both strategies that traded earned a LOWER Sharpe ratio than
+holding the asset, so the one-sided test was never in question: there was no
+edge whose significance needed testing.
 
-Three things worth reading off this rather than the verdict:
+### The correlations the power table was parameterised by
 
-**RSI(14) never took a position.** Under the frozen `* 24` translation a 14-day
-RSI becomes a 336-bar one, and over the whole sample it stayed inside
-[40.1, 64.7] - it never came near 30 or 70. That is the declared cost of path A
-arriving in the most literal possible form: the strategy failed because a
-convention transplanted to another timeframe is no longer that convention. It
-failed differently from losing, and it still spends one of the 30.
+The pre-registration priced the threshold as a function of rho, and this is the
+first moment at which that parameter can be measured rather than assumed.
 
-**The moving-average crossover made three trades.** In 1261 days it entered
-three times and held for 161, 178 and 286 days. That is not a strategy being
-tested by 1260 daily observations; it is three decisions, and no amount of
-statistics turns three decisions into evidence.
+| strategy | measured rho | realised HAC SE(dSR) | ex-ante sketch SE at the same rho |
+|---|---|---|---|
+| `ma-50-200` | 0.7503 | 0.3895 | 0.3807 |
+| `donchian-20-55` | 0.6183 | 0.4655 | 0.4706 |
 
-**Neither of the two that traded beat holding the asset.** Both were long
-roughly half the time and earned a lower Sharpe ratio than being long all of
-it, after identical costs.
+Both land inside the 0.6 to 0.8 band the table assumed, so the pre-registered
+thresholds were parameterised in the right region rather than a convenient one.
+The iid sketch came within 2.3% and 1.1% of the realised HAC standard error.
+
+**What that agreement does NOT establish.** Both numbers are computed from
+T = 1260 daily observations. They agree because they make the same assumption
+about how much independent information the sample contains, not because that
+assumption was checked. For `ma-50-200` it is wrong - see the limitation below -
+and the two would agree just as closely if it were wrong for both.
+
+This comparison is a diagnostic on a different question - how well the ex-ante
+planning approximation matched - and not a second answer to the verdict. Neither
+number moves either verdict, which is the condition under which supplementary
+analysis is admissible here at all.
+
+### 1. `ma-50-200` - FAIL-measured, and borderline for a different reason
+
+**What it did.** Long whenever the 1200-bar average was above the 4800-bar one.
+In 1261 days that happened **three times**, held for 161, 178 and 286 days, for
+an exposure of 0.495 and 8 fills in the window.
+
+**Why it lost.** It was in the market for half the window and earned SR 0.6329
+against the baseline's 0.9045. Being long half the time in a window that rose
+produced less risk-adjusted return than being long all of it, after identical
+costs. dSR = -0.2716, z = -0.697.
+
+**Why it is borderline in a way the number does not show.** The standard error
+of 0.5092 is computed from 1260 daily observations, but the strategy made three
+decisions. The effective sample size is far closer to three than to 1260, and
+the HAC lag of 7 from the frozen rule cannot see the autocorrelation of a
+position held for 286 days. **That standard error is understated, and by an
+unknown amount.**
+
+**Not fixed, deliberately.** A block bootstrap over trades, or a standard error
+that depends on the trade count, would be a new parameter introduced AFTER
+seeing that the result was degenerate. A minimum trade count would be a
+threshold chosen after the fact. Both are recorded as a known limitation
+instead. The understated standard error worked in the strategy's favour - a
+smaller SE makes z larger - and it did not help: z was negative.
+
+**The null could not be built.** Two draws in a thousand failed to place three
+blocks that large without overlap, and the tolerance is zero. See the finding
+below.
+
+### 2. `donchian-20-55` - FAIL-measured
+
+**What it did.** Turtle System 2: long on a close above the previous 55-day
+high, out on a close below the previous 20-day low, channels excluding the
+current bar. 24 fills, exposure 0.372.
+
+**Why it lost.** SR 0.5654 against the baseline's 0.9045, dSR = -0.3390,
+z = -0.728. It traded eight times as often as the crossover and ended in the
+same place: less exposure, less return, no compensating reduction in risk.
+
+**The one strategy of the three that the whole apparatus could actually
+measure.** Enough trades for the random-entry null to be constructible, enough
+of them to make the daily standard error mean roughly what it says. Its
+random-entry p of 0.3686 says that **368 of 1000 random entry timings, with its
+own holding-time distribution and its own costs, did at least as well.** That is
+the cleanest single number in this report: the entries carried no information,
+measured directly rather than inferred.
+
+### 3. `rsi-14-30-70` - FAIL-degenerate
+
+**It never took a position.** Not once in 1461 days.
+
+**Why.** The frozen translation `lookback_bars = lookback_days * 24` turns
+Wilder's 14-period RSI into a 336-bar one. Wilder's smoothing over 336 bars is
+so heavy that over the whole sample the indicator stayed inside
+**[40.1, 64.7]** - it never came within ten points of the 30 and 70 thresholds
+that are the strategy. A 14-day oscillator and a 336-bar oscillator are not the
+same instrument with a finer clock; they are different instruments.
+
+**This was predicted, in writing, before the run.** The declared cost of path A
+was "a strategy whose canonical parameters do not suit BTC on an hourly bar will
+fail for that reason rather than because the idea is wrong". The declared cost
+of the `* 24` rule was that a convention transplanted to another timeframe is no
+longer that convention. Both materialised at once, in the most literal form
+available: not a distorted result, no result at all.
+
+**It still spends one of the 30.** See the attempt counting rule.
+
+**What it would have taken to avoid.** The rejected option (c) - resample to
+daily bars, signal once a day - would have run the convention as published and
+RSI would have traded. It was rejected because resampling is the largest
+look-ahead surface in this repository. That trade was made in advance and this
+is its bill: a strategy lost to a rule that exists to prevent a subtler error
+than the one it caused.
+
+### How an attempt is counted
+
+(frozen 2026-09-18, after the first degenerate result and before anything else
+was decided about it)
+
+> An attempt spends one of the N declared tests when its config has been
+> executed on the evaluation data, **regardless of the outcome** - including
+> when it never traded, when the null could not be built, and when the engine
+> refused to run it.
+
+Two reasons, the second decisive:
+
+1. If a degenerate attempt did not count, **the budget would become a function
+   of the result**. Whether it counts would be settled after seeing that the
+   null could not be built. That is the pattern the contract blocks everywhere
+   else.
+2. Exempting degenerate results creates a **free search channel**. Try fifty RSI
+   parameterisations, most of which never trade, count only the ones that do,
+   and multiple testing has been laundered at zero budgetary cost.
+
+The taxonomy above - FAIL-measured against FAIL-degenerate - is reporting, kept
+deliberately separate from the budget. The budget counts attempts; the taxonomy
+says what kind of failure each was.
+
+### What the pre-registration has and has not survived
+
+The prediction was that no declared strategy would meet the success criterion.
+Three have now failed to. **It would be wrong to call that three tests of the
+prediction.**
+
+- `rsi-14-30-70` never traded. It tested the translation rule, not the
+  prediction.
+- `ma-50-200` made three decisions. Its standard error does not mean what its
+  T says, so its verdict is weak evidence about anything.
+- `donchian-20-55` is the one attempt where the whole apparatus ran end to end
+  on a strategy it could measure.
+
+**The prediction has been tested once, not three times.** Recorded here because
+"3 of 30, all rejected" will read, in six months, as a stronger verification
+than it was.
+
+---
+
+## Open decisions
+
+Named, without values, so that none of them can be settled by omission. The
+same discipline the walk-forward parameters were held under before they were
+frozen.
+
+### Whether there is a second list, and how it could be chosen
+
+The first list was frozen as a whole precisely so that the contamination would
+be **one-off**. That protection is now spent. What is known after running it:
+the `* 24` rule kills short-period oscillators, and long lookbacks produce too
+few trades for the apparatus to measure. **Any second list is more contaminated
+than the first**, because the choice would see the results of the first.
+
+Open, and not resolved here:
+
+- whether a second list is admissible at all;
+- if so, what could make its selection less contaminated than free choice -
+  an external enumeration fixed in advance, a rule that does not depend on what
+  the first list did, someone who has not seen these results;
+- whether the `* 24` rule should be reconsidered now that its cost is known,
+  and how that reconsideration could avoid being a change made because a result
+  was seen;
+- whether the remaining 27 tests are usable at all under an honest accounting,
+  or whether the first list exhausted what this sample can support.
+
+There is no clean answer to any of these, only more and less honest ones. It is
+a harder gate than phase 5 was, and it is deliberately left standing open rather
+than answered quickly.
 
 
 ---
@@ -1393,6 +1553,8 @@ had happened in the world; what did happen is the reader's to match.
   strategies in order, path A, `* 24` translation, warm-up excluded globally,
   T = 1260.
 - Phase 5 — done. Three declared strategies run, all three failed, 3 of 30
-  spent. The pre-registered prediction holds so far.
+  spent. Two failures were measured, one was degenerate: the prediction has been
+  tested once, not three times.
+- Open: whether there is a second list, and how it could be chosen.
 - Findings — three so far, one of which would have produced a false success.
 - Attempt counter: 0 of 30. No strategy exists.

@@ -192,6 +192,24 @@ DECLARED_STRATEGIES = (
 )
 
 SAMPLE_START_YEAR = 2022
+
+# When an attempt spends one of the N declared tests. Frozen 2026-09-18, after
+# the first degenerate result and BEFORE deciding anything else about it.
+#
+# (a) If a degenerate attempt did not count, the budget would become a FUNCTION
+#     OF THE RESULT: whether it counts would be settled after seeing that the
+#     null could not be built. That is the pattern the contract blocks
+#     everywhere else.
+# (b) Decisive: exempting degenerate results creates a FREE SEARCH CHANNEL. Try
+#     fifty RSI parameterisations, most of which never trade, count only the
+#     ones that do, and multiple testing has been laundered at zero budgetary
+#     cost.
+ATTEMPT_COUNTING_RULE = (
+    "an attempt spends one of the N declared tests when its config has been "
+    "executed on the evaluation data, REGARDLESS OF THE OUTCOME - including "
+    "when it never traded, when the null could not be built, and when the "
+    "engine refused to run it"
+)
 BUDGET_RULE = (
     "one declared test per strategy on path A; parameter variants count "
     "separately"
@@ -291,6 +309,7 @@ def frozen_rules() -> dict:
         "bars_per_day": BARS_PER_DAY,
         "warmup_policy": WARMUP_POLICY,
         "budget_rule": BUDGET_RULE,
+        "attempt_counting_rule": ATTEMPT_COUNTING_RULE,
         "declared_strategies": [dict(x) for x in DECLARED_STRATEGIES],
         "verdict_is_conjunction": VERDICT_IS_CONJUNCTION,
         "verdict_components": list(VERDICT_COMPONENTS),

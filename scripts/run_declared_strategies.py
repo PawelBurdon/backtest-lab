@@ -28,7 +28,8 @@ from backtest_lab.engine.costs import CostModel  # noqa: E402
 from backtest_lab.engine.strategy import BuyAndHold  # noqa: E402
 from backtest_lab.eval.daily import aggregate_daily  # noqa: E402
 from backtest_lab.eval.metrics import (  # noqa: E402
-    breakeven_cost_bps, drawdown_window, max_drawdown, sharpe_with_se,
+    breakeven_cost_bps, delta_sharpe_standard_error, drawdown_window,
+    max_drawdown, sharpe_with_se,
 )
 from backtest_lab.eval.random_entries import (  # noqa: E402
     ExposureMatchTripwire, profile_from_run, random_entry_distribution,
@@ -183,7 +184,23 @@ def main() -> int:
             and null_report["p_value"] < verdict.alpha_per_test
         )
 
+        # Taxonomy, kept separate from the budget: the budget counts every
+        # attempt, and this says what KIND of failure it was.
+        failure_kind = (
+            "PASS" if passes_both
+            else "FAIL-measured" if verdict is not None
+            else "FAIL-degenerate"
+        )
+        sketch_se = None
+        if verdict is not None:
+            sketch_se = delta_sharpe_standard_error(
+                sharpe.sharpe_annualised, baseline_sharpe.sharpe_annualised,
+                verdict.correlation, verdict.t_observations,
+            )
+
         record = {
+            "failure_kind": failure_kind,
+            "ex_ante_sketch_se": sketch_se,
             "order": declared["order"],
             "id": strategy.name,
             "declared": declared,
@@ -278,12 +295,12 @@ def render(summary: dict) -> str:
     add("")
     add("## Results")
     add("")
-    add("| # | strategy | SR | SE | dSR vs B&H | z | p (B&H) | p (random) | verdict |")
+    add("| # | strategy | SR | SE | dSR vs B&H | z | p (B&H) | p (random) | outcome |")
     add("|---|---|---|---|---|---|---|---|---|")
     for r in summary["strategies"]:
         v = r["verdict_vs_buy_and_hold"]
         null = r["verdict_vs_random_entries"]
-        verdict_cell = "**PASS**" if r["passes_both_tests"] else "**FAIL**"
+        verdict_cell = f"**{r['failure_kind']}**"
         if r["sharpe"] is None:
             add(f"| {r['order']} | `{r['id']}` | undefined | - | - | - | - | - "
                 f"| {verdict_cell} |")
@@ -326,6 +343,8 @@ def render(summary: dict) -> str:
         add(f"| z | {v['z_statistic']:.4f} (critical {v['critical_z']:.4f}) |")
         add(f"| p, one-sided | {v['p_value']:.6f} (alpha {v['alpha_per_test']:.5f}) |")
         add(f"| correlation with baseline | {v['correlation']:.4f} |")
+        add(f"| ex-ante sketch SE at that correlation | "
+            f"{r['ex_ante_sketch_se']:.4f} |")
         if null:
             add(f"| p, random entries | {null['p_value']:.6f} "
                 f"(k = {null['k_at_least_observed']} of {null['n_draws']}) |")
@@ -334,6 +353,13 @@ def render(summary: dict) -> str:
                 f"{null["null_quantiles"]["0.999"]:.4f} |")
         else:
             add(f"| random entries | tripwire: {r['random_entry_tripwire']} |")
+        add("")
+        add("The standard error above is computed from T daily observations "
+            "whatever number of trades produced them. A strategy with few, long "
+            "positions has an effective sample size closer to its trade count, "
+            "and the HAC lag from the frozen rule cannot reach that far. Read "
+            "the trade count next to the standard error, always.")
+        add("")
         breakeven = r["breakeven_cost_bps_per_side"]
         add("| breakeven cost per side | "
             + (f"{breakeven:,.1f} bps |" if breakeven is not None
