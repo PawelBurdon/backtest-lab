@@ -71,9 +71,11 @@ configuration, date, result. N used out of 30.
 
 | # | strategy id | config hash | date (UTC) | result |
 |---|-------------|-------------|------------|--------|
-| - | -           | -           | -          | -      |
+| 1 | `ma-50-200` | `b8962bce5b5748d7` | 2026-09-18 | FAIL. dSR -0.2716 vs buy-and-hold, z = -0.70. Random-entry null could not be built. |
+| 2 | `donchian-20-55` | `c89504279906a332` | 2026-09-18 | FAIL. dSR -0.3390, z = -0.73. Random-entry p = 0.3686. |
+| 3 | `rsi-14-30-70` | `d084331378e427f4` | 2026-09-18 | FAIL. Never took a position; Sharpe ratio undefined. |
 
-**Used: 0 of 30.** How a test is counted is set out under Walk-forward: one per
+**Used: 3 of 30.** How a test is counted is set out under Walk-forward: one per
 parameter set on path A, one for a whole walk-forward procedure on path B.
 
 ### MISSING DATA POLICY (written before the first download)
@@ -435,6 +437,23 @@ raw Sharpe ratio a strategy would need rises from 1.98 to about 2.13. Excluding
 warm-up is therefore simultaneously more honest AND easier. The argument does
 not rest on that, and the coincidence is written down so that a reader can
 check the argument without it.
+
+
+### Interpretive precedent II - 2026-09-18 - "Donchian 20/55" resolved to Turtle System 2
+
+Not an amendment: the declared list named two numbers and the reading had to be
+fixed before the strategy could be written.
+
+"Donchian channel breakout, 20/55" names two lengths, and the Turtle rules use
+them as the entry lengths of two SEPARATE systems - 20-day entry with a 10-day
+exit, and 55-day entry with a 20-day exit - rather than as the entry and exit of
+one. The reading implemented is System 2: enter on a 55-day breakout, exit on a
+20-day low. It is the one published rule that uses both numbers as a single
+long/flat strategy, and it matches the 55-day lookback already declared.
+
+Resolved before any result existed, which is the only reason it could be
+resolved at all. An ambiguity in a declared name discovered AFTER a result would
+have had no innocent resolution.
 
 
 ---
@@ -945,14 +964,23 @@ decision and never adjusts a number.
 
 **When it will fire, and why that is correct.** Placing non-overlapping
 intervals uniformly at random on a line saturates at about 0.7476 coverage, the
-Renyi parking constant. A strategy whose mean exposure approaches that cannot
-have an exposure-matched random-entry null on this series at all. The honest
-response is to stop and say so, rather than to compare the strategy against a
-null that is quietly thinner than it claims to be.
+Renyi parking constant - but that figure is for MANY SMALL intervals, and it is
+not the whole rule. **Failure depends on coverage AND granularity.** A handful
+of very long positions can fail to pack at half that coverage, which is what
+happened to `ma-50-200` at an exposure of 0.495 with three trades. See the
+finding below.
+
+Either way the honest response is to stop and say so, rather than to compare
+the strategy against a null that is quietly thinner than it claims to be. And
+when the reason is a small number of long positions, the tripwire is not
+obstructing a measurement: a strategy with three entries cannot be told apart
+from luck by a null that randomises entry timing, because there are only three
+entries to have chosen.
 
 
-**Known limitation of scope, not a gap.** A strategy whose mean exposure is
-above roughly 75% is **not measurable by this procedure on this series**, and
+**Known limitation of scope, not a gap.** A strategy whose positions cannot be
+placed at random without overlapping - high exposure, or few and very long
+positions, or both - is **not measurable by this procedure on this series**, and
 the tripwire will say so rather than produce a number. That rules out the
 quasi-buy-and-hold class in advance. It is an honest narrowing: the question
 this baseline asks - did the entries carry information - stops being answerable
@@ -1111,6 +1139,47 @@ tests in [`tests/test_window.py`](tests/test_window.py).
 
 ---
 
+## Results
+
+Full report: [`reports/declared-strategies.md`](reports/declared-strategies.md).
+All three were frozen as a list before any ran, all three ran, and all three are
+here. None was reported alone.
+
+Evaluation window 2023-03-20 to 2026-08-31, T = 1260, HAC lag 7. Buy-and-hold on
+the same window: **SR 0.9045, SE 0.5280**.
+
+| # | strategy | SR | SE | dSR vs B&H | z | p | random-entry p | verdict |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `ma-50-200` | 0.6329 | 0.5092 | -0.2716 | -0.697 | 0.757 | null not constructible | **FAIL** |
+| 2 | `donchian-20-55` | 0.5654 | 0.5376 | -0.3390 | -0.728 | 0.767 | 0.3686 | **FAIL** |
+| 3 | `rsi-14-30-70` | undefined | - | - | - | - | - | **FAIL** |
+
+Rejection needed z > 2.935. The closest of the three was 3.6 standard errors
+away, on the wrong side. Both measurable strategies had a LOWER Sharpe ratio
+than buy-and-hold, so the one-sided test was never in question: there was no
+edge to test the significance of.
+
+Three things worth reading off this rather than the verdict:
+
+**RSI(14) never took a position.** Under the frozen `* 24` translation a 14-day
+RSI becomes a 336-bar one, and over the whole sample it stayed inside
+[40.1, 64.7] - it never came near 30 or 70. That is the declared cost of path A
+arriving in the most literal possible form: the strategy failed because a
+convention transplanted to another timeframe is no longer that convention. It
+failed differently from losing, and it still spends one of the 30.
+
+**The moving-average crossover made three trades.** In 1261 days it entered
+three times and held for 161, 178 and 286 days. That is not a strategy being
+tested by 1260 daily observations; it is three decisions, and no amount of
+statistics turns three decisions into evidence.
+
+**Neither of the two that traded beat holding the asset.** Both were long
+roughly half the time and earned a lower Sharpe ratio than being long all of
+it, after identical costs.
+
+
+---
+
 ## Findings
 
 Defects the rigour machinery caught, kept because a repository that only
@@ -1170,6 +1239,34 @@ A note would have been read once. The test is read on every run.
 different frozen constant, without either of them being edited wrongly. Where
 one number is true only because of another, the relationship is what needs the
 test, not the number.
+
+
+### A null that cannot be built, at half the coverage the documentation predicted
+
+**Found:** 2026-09-18, by the exposure-match tripwire firing on the first real
+strategy.
+
+**What happened.** The tripwire fired for `ma-50-200` at a mean exposure of
+0.495, well under the 0.7476 the documentation named. Two draws in a thousand
+failed to place all the trades, and the tolerance is zero.
+
+**Why the documentation was incomplete.** The Renyi parking constant describes
+saturation for MANY SMALL intervals. This strategy has THREE, of 161, 178 and
+286 days, covering half a 1261 day line. Placing three blocks that large at
+random fails sometimes at any coverage worth mentioning. **The limit is not
+coverage alone, it is coverage AND granularity**, and the README said only the
+first half of that.
+
+**What it means, beyond the arithmetic.** A strategy with three entries cannot
+be told apart from luck by a null that randomises entry timing, because there
+are only three entries to have chosen. The tripwire is not obstructing a
+measurement here; it is reporting that the measurement does not exist. That is
+the more useful output.
+
+**Not changed:** the zero tolerance stays. Loosening it would let a verdict
+exist where the frozen rule says none does, which is permissive, and the rule
+was frozen before any of this ran. The documentation was corrected; the rule was
+not.
 
 
 ---
@@ -1295,5 +1392,7 @@ had happened in the world; what did happen is the reader's to match.
 - Phase 5 gate — frozen 2026-09-18: provenance criterion, the three declared
   strategies in order, path A, `* 24` translation, warm-up excluded globally,
   T = 1260.
-- Findings — two so far, one of which would have produced a false success.
+- Phase 5 — done. Three declared strategies run, all three failed, 3 of 30
+  spent. The pre-registered prediction holds so far.
+- Findings — three so far, one of which would have produced a false success.
 - Attempt counter: 0 of 30. No strategy exists.

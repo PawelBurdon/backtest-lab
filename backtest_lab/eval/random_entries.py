@@ -205,7 +205,7 @@ class RandomEntryNull:
             "null_mean_sharpe": float(np.mean(self.sharpe_values)),
             "null_std_sharpe": float(np.std(self.sharpe_values, ddof=1)),
             "null_quantiles": {
-                q: float(np.quantile(self.sharpe_values, q))
+                str(q): float(np.quantile(self.sharpe_values, q))
                 for q in (0.5, 0.9, 0.99, 0.999)
             },
             "mean_exposure_of_draws": (

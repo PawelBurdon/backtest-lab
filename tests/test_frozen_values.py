@@ -452,3 +452,25 @@ def test_the_evaluation_window_in_the_readme_is_recomputed_from_the_list():
     )
     assert round(delta, 2) == float(quoted.group(1))
     assert round(implied, 2) == float(quoted.group(2))
+
+
+def test_the_attempt_counter_matches_the_log():
+    """The public counter and the rows under it must agree.
+
+    An attempt log that says 3 while listing 4 runs, or the reverse, is the one
+    place in this repository where a clerical slip would be indistinguishable
+    from hiding an attempt.
+    """
+    used = int(extract(r"\*\*Used: (\d+) of 30\.\*\*"))
+    rows = re.findall(r"^\| (\d+) \| `([a-z0-9-]+)` \| `[0-9a-f]{16}` \| "
+                      r"\d{4}-\d{2}-\d{2} \| ", README, flags=re.MULTILINE)
+    assert len(rows) == used
+    assert [int(n) for n, _ in rows] == list(range(1, used + 1))
+    assert used <= config.N_DECLARED_TESTS
+
+
+def test_every_logged_attempt_is_on_the_declared_list():
+    rows = re.findall(r"^\| \d+ \| `([a-z0-9-]+)` \| `[0-9a-f]{16}` \|",
+                      README, flags=re.MULTILINE)
+    declared = {e["id"] for e in config.DECLARED_STRATEGIES}
+    assert set(rows) <= declared, "an attempt was logged that was never declared"
