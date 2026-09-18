@@ -239,7 +239,13 @@ def delta_sharpe_standard_error(
     t_observations: int,
     annualisation: int = SR_ANNUALISATION_DAYS,
 ) -> float:
-    """Standard error of SR_a - SR_b, Jobson-Korkie with Memmel's correction.
+    """EX-ANTE POWER SKETCH, iid approximation, NOT the test statistic.
+
+    Standard error of SR_a - SR_b, Jobson-Korkie with Memmel's correction. The
+    verdict never reads this function: it lives in `eval/verdict.py` and uses
+    the Ledoit-Wolf HAC variance of the realised difference series. The two
+    will not agree on real data, which is two estimators answering two
+    questions rather than an inconsistency.
 
     Var(SR_a - SR_b) = (1/T) * [2 - 2*rho
                                 + 0.5*(SR_a^2 + SR_b^2 - 2*SR_a*SR_b*rho^2)]
@@ -274,7 +280,9 @@ def detectable_delta_sharpe(
     annualisation: int = SR_ANNUALISATION_DAYS,
     tolerance: float = 1e-10,
 ) -> tuple:
-    """The smallest edge this sample could declare, and the SR it implies.
+    """EX-ANTE POWER SKETCH, iid approximation, NOT the test statistic.
+
+    The smallest edge this sample could declare, and the SR it implies.
 
     Solved rather than tabulated: the required delta depends on the standard
     error, which depends on the strategy's own Sharpe ratio, which depends on

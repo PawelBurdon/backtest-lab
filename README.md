@@ -106,11 +106,32 @@ are, so the bar moves with that correlation:
 Derived, not quoted: `eval/metrics.py::detectable_delta_sharpe` solves the
 fixed point, because the required edge depends on the standard error, which
 depends on the strategy's own Sharpe ratio, which depends on the edge. The
-standard error uses the Jobson-Korkie statistic with Memmel's correction. That
-is a planning approximation assuming iid normal returns; the verdict itself
-uses the HAC variance of the difference, which on autocorrelated or fat-tailed
-returns can come out larger. So these are optimistic bounds on what is
-detectable, not conservative ones.
+standard error uses the Jobson-Korkie statistic with Memmel's correction.
+
+### This table is an iid approximation, an ex-ante power sketch, NOT the test statistic
+
+The verdict never reads this table. Two different things both produce a
+standard error for dSR and they are not interchangeable:
+
+| | the table above | the verdict |
+|---|---|---|
+| what it is | ex-ante power sketch | the test statistic |
+| estimator | Jobson-Korkie with Memmel's correction | Ledoit-Wolf HAC on the realised difference series |
+| assumes | iid normal returns | nothing about the distribution; measures the actual autocovariance |
+| exists | before any strategy | only once a strategy has produced a return series |
+| code | `eval/metrics.py::detectable_delta_sharpe` | `eval/verdict.py::delta_sharpe_verdict` |
+
+**When the first strategy arrives, the standard error the verdict reports will
+not equal the one in this table. That is not an inconsistency.** It is two
+estimators answering two questions. `test_frozen_values.py` fails if the
+verdict module ever imports the sketch.
+
+No conservative multiplier is applied to the table, because a named factor
+without a derivation is the same problem wearing a label. What is available
+instead is a measurement: on the baseline's own daily series the HAC standard
+error is 0.4989 against an iid closed form of 0.5003, a ratio of **0.997**. On
+this series, empirically, HAC and iid agree. That is a measured fact about this
+sample, not an assumption about the next one.
 
 ### The estimator punishes in both directions
 
@@ -311,6 +332,46 @@ whether klines fall under it. Both lines of reasoning end in the same place:
 the data is rebuilt from the source and verified against the exchange's own
 digests, and `data/**/*.parquet` is in `.gitignore` so that the rule is
 enforced rather than remembered.
+
+### Amendment 4 - 2026-09-18 - arithmetic correction to the power table
+
+**This is the only amendment so far whose direction is permissive, and it does
+NOT satisfy condition 3.** The corrected thresholds are lower than the ones
+first written down, which makes the criterion easier, not harder. It was
+admitted anyway, and the reasons are recorded here rather than assumed.
+
+| | |
+|---|---|
+| found by | Claude Code, checking the arithmetic |
+| cause | project owner's derivation |
+| rule | none - the power table is a derived quantity |
+| direction | **permissive** - thresholds fall from 1.18/1.73 to 0.93/1.32 |
+| results seen at the time | none; no strategy exists yet |
+
+The error was one of units. The variance was computed as
+`(1/T)[2(1-rho) + SR^2(1-rho^2)]` with T in YEARS and SR ANNUALISED. Writing
+`n` for observations per year and `m` for years, the correct relation is
+`Var(SR_ann) = (1/m)(1 + SR_ann^2/(2n))`, not `(1/m)(1 + SR_ann^2/2)`. The
+"years as observations" form overstates the SR term by a factor of `n`, which
+is 365 here. At rho = 0.6 the original 0.59 was `(1/4)[0.8 + 0.6058]` where the
+second term should have been of order 0.0017.
+
+(Lower case deliberately: `N` in this repository is the declared number of
+tests, which is 30 and is not involved.)
+
+Why it was admitted despite the permissive direction:
+
+1. **It is not a change of rule.** The verdict estimator - one-sided,
+   alpha = 0.05/30, Ledoit-Wolf HAC - is untouched. What changed is the
+   arithmetic of a DERIVED quantity that does not enter the test at all.
+2. **The direction was not chosen.** It falls out of fixing the units, and it
+   is independently falsifiable: recompute it. The corrected figures are also
+   checked against a 4000-trial simulation rather than against themselves.
+3. **No strategy result exists,** so nothing could have been tuned towards.
+
+**Condition 3 remains in force for changes of RULES. This is the only
+permissive amendment admitted; the precedent is limited to arithmetic
+corrections in derived quantities that are independently verifiable.**
 
 ---
 
@@ -579,11 +640,15 @@ so that none of them can be settled by omission:
 - how long the in-sample window is;
 - how long the out-of-sample window is;
 - how many folds;
-- purge and embargo between in-sample and out-of-sample, which is the one most
-  easily forgotten: a feature computed over a window that reaches back across
-  the boundary leaks in-sample information into the out-of-sample returns, and
-  the causality check will not catch it, because each feature is causal in
-  time. It is the fold boundary that is not.
+- **purge** (in-sample to out-of-sample): a feature computed over a window that
+  reaches back across the boundary carries in-sample information into the
+  out-of-sample returns. The causality check will not catch it, because every
+  feature is causal in time; it is the fold boundary that is not. This is the
+  leakage that purging addresses in Lopez de Prado;
+- **embargo** (out-of-sample back to in-sample): the other side of the same
+  problem, needed if a label with a horizon ever appears - a return over the
+  next k bars, say. A label formed at the end of the in-sample window then
+  looks into the out-of-sample window. Two separate decisions, not one.
 
 Nothing here is a recommendation. Where a test needs a window it names it as a
 test value, and
@@ -772,6 +837,10 @@ had happened in the world; what did happen is the reader's to match.
 - Phase 2 (engine + baseline 1) — done. Execution and cost model frozen. The
   three rigour tests are green: causality, hole, hand calculation.
 - Pre-registration — written 2026-09-18, before any strategy exists.
+- Verdict estimator (ΔSR, Ledoit–Wolf HAC, one-sided at α = 0.05/30) — built
+  and tested before anything exists to judge. Four tests: identity, scale
+  invariance, known answers from an independent derivation, and a negative
+  control against the overlapping-intervals procedure.
 - Execution clause: no intrabar fills. MarketData carries full OHLCV.
 - Phase 3 (walk-forward) — not started. Its parameters are deliberately
   unfrozen.

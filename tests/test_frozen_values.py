@@ -265,3 +265,48 @@ def test_the_prediction_is_stated_in_full():
         "is a measurement of\n> power, not a reason to change the criterion",
     ):
         assert fragment in README, f"the pre-registration lost: {fragment!r}"
+
+
+# --------------------------------------------------------------------------
+# The ex-ante power sketch and the verdict must stay separate
+# --------------------------------------------------------------------------
+
+POWER_SKETCH_NAMES = ("detectable_delta_sharpe", "delta_sharpe_standard_error")
+
+
+def test_the_verdict_does_not_read_the_power_table():
+    """Two different things that both produce a standard error for dSR.
+
+    The power table is an iid ex-ante sketch that answers what this sample
+    could ever detect. The verdict is Ledoit-Wolf HAC on the realised
+    difference series. They will not agree on real data, and that is not an
+    inconsistency - but it becomes one the moment the verdict starts reading
+    the sketch. This test makes that impossible to do by accident.
+    """
+    from backtest_lab.eval import verdict as verdict_module
+
+    source = Path(inspect.getfile(verdict_module)).read_text(encoding="utf-8")
+    namespace = vars(verdict_module)
+    for name in POWER_SKETCH_NAMES:
+        assert name not in namespace, f"the verdict module imported {name}"
+        # The docstring names them to explain the separation, so only actual
+        # call sites count.
+        assert f"{name}(" not in source, f"the verdict module calls {name}"
+
+
+def test_the_power_sketch_is_labelled_as_such_in_the_readme():
+    assert "ex-ante power sketch" in README
+    assert "NOT the test statistic" in README
+    assert "Ledoit-Wolf HAC on the realised difference series" in README
+
+
+def test_the_verdict_result_labels_itself():
+    from backtest_lab.eval.verdict import delta_sharpe_verdict
+
+    import numpy as np
+
+    rng = np.random.default_rng(2)
+    r = rng.normal(0.0005, 0.02, 400)
+    reported = delta_sharpe_verdict(r + 1e-5, r).as_dict()
+    assert reported["is_ex_ante_sketch"] is False
+    assert reported["estimator"] == "Ledoit-Wolf HAC on the realised difference series"
