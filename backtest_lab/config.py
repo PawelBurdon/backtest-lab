@@ -1,0 +1,80 @@
+"""Frozen constants and frozen rules.
+
+Two kinds of thing live here, and the difference matters.
+
+A frozen CONSTANT is a number the contract fixed in advance: the segmentation
+threshold, the tripwire fraction, the significance level. Changing one after
+seeing a result invalidates that result.
+
+A frozen RULE is a formula. The HAC lag is the example: the contract fixes
+`floor(4 * (T/100)**(2/9))`, not the integer it happens to produce for the
+current out-of-sample length. Writing the integer into a config would mean that
+shortening or lengthening the OOS window silently keeps a lag computed for a
+different sample. The formula is stored as text, the code computes it, and a
+test evaluates the text to prove the two agree.
+"""
+
+from __future__ import annotations
+
+import math
+
+# --- instrument and grid -------------------------------------------------
+
+SYMBOL = "BTCUSDT"
+INTERVAL = "1h"
+EXCHANGE = "binance-spot"
+
+# --- data defect policy (frozen before phase 2) --------------------------
+
+# D2 tolerance: a bar whose observed window differs from the interval by more
+# than this is defective. Generous enough to absorb the millisecond versus
+# microsecond tick convention, tight enough to catch a truncated bar.
+D2_TOLERANCE_MS = 1_000
+
+# A hole longer than this splits the series into segments.
+# Anchor: the daily aggregation unit of the frozen SR estimator.
+SEGMENT_SPLIT_BARS = 24
+
+# Defect rate above which a run stops and asks for a human decision. This is a
+# tripwire, not part of the estimator.
+DEFECT_TRIPWIRE_FRACTION = 0.001
+
+# --- estimator (frozen in phase 0) ---------------------------------------
+
+SR_ANNUALISATION_DAYS = 365
+ALPHA = 0.05
+N_DECLARED_TESTS = 30
+ALPHA_PER_TEST = ALPHA / N_DECLARED_TESTS
+
+# The Newey-West lag selection rule, as a rule. T is the number of daily
+# out-of-sample observations. Kept as text so that it can be written into a run
+# manifest verbatim and evaluated in a test.
+HAC_LAG_RULE = "floor(4 * (T / 100) ** (2 / 9))"
+
+
+def newey_west_lag(t_observations: int) -> int:
+    """Lag count from the frozen rule. Never a stored integer."""
+    if t_observations < 1:
+        raise ValueError("T must be at least 1")
+    return int(math.floor(4 * (t_observations / 100) ** (2 / 9)))
+
+
+def frozen_rules() -> dict:
+    """Everything a run manifest must record about the frozen decisions."""
+    return {
+        "symbol": SYMBOL,
+        "interval": INTERVAL,
+        "exchange": EXCHANGE,
+        "d1_rule": "trades == 0 OR volume == 0",
+        "d2_rule": (
+            "abs((close_time - open_time + 1ms) - interval) > "
+            f"{D2_TOLERANCE_MS}ms"
+        ),
+        "segment_split_bars": SEGMENT_SPLIT_BARS,
+        "defect_tripwire_fraction": DEFECT_TRIPWIRE_FRACTION,
+        "sr_annualisation_days": SR_ANNUALISATION_DAYS,
+        "alpha": ALPHA,
+        "n_declared_tests": N_DECLARED_TESTS,
+        "alpha_per_test": ALPHA_PER_TEST,
+        "hac_lag_rule": HAC_LAG_RULE,
+    }

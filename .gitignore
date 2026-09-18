@@ -11,10 +11,11 @@ venv/
 runs/
 artifacts/
 
-# Derived data (resampled, segmented, cached features).
-# Raw data under data/raw/ is deliberately NOT ignored: it is downloaded once,
-# hashed, and the hash is recorded in the README. Whether the parquet file
-# itself is committed is decided in phase 1.
+# Derived data (resampled, cached features).
+# Neither data/raw/ nor data/clean/ is ignored: both are produced once, hashed,
+# and their hashes are recorded in the README. Whether the parquet files
+# themselves are committed is still open; for now their manifests are tracked
+# and the parquet files are not.
 data/interim/
 data/processed/
 

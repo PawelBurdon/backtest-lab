@@ -1,0 +1,260 @@
+{
+  "checked_at_utc": "2026-09-18T12:00:45.672781Z",
+  "bars": 35064,
+  "returns_computed": 35060,
+  "signed_max_pct": 5.8715,
+  "signed_max_at": "2022-11-10T13:59:59.999000Z",
+  "signed_min_pct": -6.2448,
+  "signed_min_at": "2023-04-26T19:59:59.999000Z",
+  "absolute_max_pct": 6.2448,
+  "absolute_max_direction": "down",
+  "check_a_min_below_minus_six_pct": "PASS",
+  "check_b_month_boundary": "PASS",
+  "check_c_volume": "PASS",
+  "top_absolute": [
+    {
+      "close_time": "2023-04-26T19:59:59.999000Z",
+      "return_pct": -6.2448,
+      "close_before": 29741.53,
+      "close_after": 27884.24,
+      "volume_percentile": 98.18,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2022-11-10T13:59:59.999000Z",
+      "return_pct": 5.8715,
+      "close_before": 16672.03,
+      "close_after": 17650.93,
+      "volume_percentile": 99.95,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2023-08-29T14:59:59.999000Z",
+      "return_pct": 5.5275,
+      "close_before": 26052.0,
+      "close_after": 27492.03,
+      "volume_percentile": 98.91,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2023-03-03T01:59:59.999000Z",
+      "return_pct": -5.4153,
+      "close_before": 23418.5,
+      "close_after": 22150.31,
+      "volume_percentile": 99.96,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2023-10-23T22:59:59.999000Z",
+      "return_pct": 5.3301,
+      "close_before": 31630.0,
+      "close_after": 33315.92,
+      "volume_percentile": 97.65,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2023-08-17T21:59:59.999000Z",
+      "return_pct": -5.1505,
+      "close_before": 27679.57,
+      "close_after": 26253.92,
+      "volume_percentile": 97.69,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2022-11-08T17:59:59.999000Z",
+      "return_pct": -5.0483,
+      "close_before": 20371.06,
+      "close_after": 19342.67,
+      "volume_percentile": 99.93,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2025-04-09T17:59:59.999000Z",
+      "return_pct": 5.027,
+      "close_before": 78267.68,
+      "close_after": 82202.16,
+      "volume_percentile": 96.29,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2025-01-20T06:59:59.999000Z",
+      "return_pct": 5.0245,
+      "close_before": 102344.2,
+      "close_after": 107486.5,
+      "volume_percentile": 93.2,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2022-09-13T12:59:59.999000Z",
+      "return_pct": -4.9924,
+      "close_before": 22522.74,
+      "close_after": 21398.32,
+      "volume_percentile": 99.86,
+      "crosses_month_boundary": false
+    }
+  ],
+  "top_positive": [
+    {
+      "close_time": "2022-11-10T13:59:59.999000Z",
+      "return_pct": 5.8715,
+      "close_before": 16672.03,
+      "close_after": 17650.93,
+      "volume_percentile": 99.95,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2023-08-29T14:59:59.999000Z",
+      "return_pct": 5.5275,
+      "close_before": 26052.0,
+      "close_after": 27492.03,
+      "volume_percentile": 98.91,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2023-10-23T22:59:59.999000Z",
+      "return_pct": 5.3301,
+      "close_before": 31630.0,
+      "close_after": 33315.92,
+      "volume_percentile": 97.65,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2025-04-09T17:59:59.999000Z",
+      "return_pct": 5.027,
+      "close_before": 78267.68,
+      "close_after": 82202.16,
+      "volume_percentile": 96.29,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2025-01-20T06:59:59.999000Z",
+      "return_pct": 5.0245,
+      "close_before": 102344.2,
+      "close_after": 107486.5,
+      "volume_percentile": 93.2,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2022-11-14T06:59:59.999000Z",
+      "return_pct": 4.8677,
+      "close_before": 15863.31,
+      "close_after": 16635.49,
+      "volume_percentile": 99.44,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2023-01-14T00:59:59.999000Z",
+      "return_pct": 4.8252,
+      "close_before": 19930.01,
+      "close_after": 20891.67,
+      "volume_percentile": 99.98,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2023-03-13T14:59:59.999000Z",
+      "return_pct": 4.4707,
+      "close_before": 22479.64,
+      "close_after": 23484.63,
+      "volume_percentile": 99.98,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2023-03-14T12:59:59.999000Z",
+      "return_pct": 4.4034,
+      "close_before": 24743.04,
+      "close_after": 25832.57,
+      "volume_percentile": 99.99,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2022-11-08T16:59:59.999000Z",
+      "return_pct": 4.3548,
+      "close_before": 19520.97,
+      "close_after": 20371.06,
+      "volume_percentile": 99.99,
+      "crosses_month_boundary": false
+    }
+  ],
+  "top_negative": [
+    {
+      "close_time": "2023-04-26T19:59:59.999000Z",
+      "return_pct": -6.2448,
+      "close_before": 29741.53,
+      "close_after": 27884.24,
+      "volume_percentile": 98.18,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2023-03-03T01:59:59.999000Z",
+      "return_pct": -5.4153,
+      "close_before": 23418.5,
+      "close_after": 22150.31,
+      "volume_percentile": 99.96,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2023-08-17T21:59:59.999000Z",
+      "return_pct": -5.1505,
+      "close_before": 27679.57,
+      "close_after": 26253.92,
+      "volume_percentile": 97.69,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2022-11-08T17:59:59.999000Z",
+      "return_pct": -5.0483,
+      "close_before": 20371.06,
+      "close_after": 19342.67,
+      "volume_percentile": 99.93,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2022-09-13T12:59:59.999000Z",
+      "return_pct": -4.9924,
+      "close_before": 22522.74,
+      "close_after": 21398.32,
+      "volume_percentile": 99.86,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2025-03-07T00:59:59.999000Z",
+      "return_pct": -4.8956,
+      "close_before": 89931.89,
+      "close_after": 85529.22,
+      "volume_percentile": 93.22,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2023-03-22T19:59:59.999000Z",
+      "return_pct": -4.8546,
+      "close_before": 28027.99,
+      "close_after": 26667.33,
+      "volume_percentile": 99.66,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2026-06-25T13:59:59.999000Z",
+      "return_pct": -4.8231,
+      "close_before": 61244.01,
+      "close_after": 58290.17,
+      "volume_percentile": 88.43,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2025-03-03T14:59:59.999000Z",
+      "return_pct": -4.6032,
+      "close_before": 93586.83,
+      "close_after": 89278.88,
+      "volume_percentile": 88.02,
+      "crosses_month_boundary": false
+    },
+    {
+      "close_time": "2024-04-13T20:59:59.999000Z",
+      "return_pct": -4.5873,
+      "close_before": 64788.01,
+      "close_after": 61816.02,
+      "volume_percentile": 98.28,
+      "crosses_month_boundary": false
+    }
+  ]
+}
